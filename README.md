@@ -13,7 +13,7 @@ everything that can be measured for free from a release zip, the provider's git 
 | `startup`  | the native binary | ~1s         | time from exec to the go-plugin handshake line and peak RSS at that point, no terraform involved; package init time, heap and allocations from `GODEBUG=inittrace=1` with the most expensive packages |
 | `schema`   | terraform         | ~2s         | wall time of `terraform providers schema -json`, the provider's own peak RSS while serving it (terraform launches the provider through a `tfpp _wrap` shim), schema json size, and counts of resources, data sources, ephemeral/list resources, actions, functions, attributes, blocks, deprecated attributes and nesting depth; required/optional/computed/sensitive/write-only/described attribute counts, resources with state migrations (schema version > 0), and the largest resources by attribute count |
 | `source`   | git checkout of the tag | ~10s  | go lines/files (tests, vendor and code-only split), tree size, service packages, typed vs untyped resources and data sources, how many of them have moved from the flat service package into a package of their own (the per-resource folder layout azurerm adopted from v5.10.0, where one resource is `resource.go` plus `r_*.go` and is still counted once), test functions, deprecated resources, resource files without a test file, nolint and TODO counts, per-service typed and go-azure-sdk migration completion, tag-to-release lag, documented resources/data sources/ephemeral/list/actions/functions, go.mod direct/indirect deps, go.sum lines, go version, and since the previous release: commits, authors, files changed, lines added/removed, days elapsed, changelog entries by section |
-| `build`    | git checkout      | minutes     | **sampled** - clean build time with an isolated, emptied `GOCACHE`, warm rebuild time (link cost), stripped build time, and the local unstripped/stripped binary sizes, using the go toolchain pinned by the release's `.go-version` |
+| `build`    | git checkout      | minutes     | **sampled** - clean build time with an isolated, emptied `GOCACHE`, warm rebuild time (link cost), stripped build time, the local unstripped/stripped binary sizes, and what the clean build cost besides wall time: cpu time, the largest process's peak RSS (and the link's on its own), the size of the build cache it leaves, the peak size of go's scratch directory, and a rebuild after editing one resource of the largest service (with and without the link); using the go toolchain pinned by the release's `.go-version` |
 | `lint`     | git checkout      | many minutes | **sampled** - cold `golangci-lint run ./...` time and issue count, using the provider's own custom golangci binary when it has one (azurerm's `make golangci-with-modules`), otherwise the one on PATH |
 
 Timing stages run against the native platform's binary. Everything is stored as one json per release under
@@ -60,7 +60,7 @@ report as zero elsewhere.
 page for one provider plus `data.json` and `data.csv`. All open from disk.
 
 The sidebar is a tree: **enabled** lists what is on the page, **presets** add bundles (size, memory, speed, binary
-make-up, schema, source, typed migration, folder layout, churn, build & lint) as combined charts, and the catalogue below is
+make-up, schema, source, typed migration, folder layout, churn, build & lint, build cost) as combined charts, and the catalogue below is
 collapsed by area and platform. Every metric has a unit (bytes, ms, s, count, pct, ...) which is the "value type"
 used to decide what can share an axis.
 

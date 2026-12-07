@@ -60,14 +60,13 @@ func (r *Runner) prcheckStage(ctx context.Context, res *results.Result) (string,
 
 	// -k keeps the remaining sub-targets running past a failure, so the duration is the full gate cost even when a
 	// release has genuine findings at its tag (exit code and fail tail still record that it failed)
-	cmd := exec.CommandContext(pctx, "make", "-k", "pr-check")
-	cmd.Dir = src
-	cmd.Env = append(os.Environ(), env...)
-	start := time.Now()
-	out, err := cmd.CombinedOutput()
-	elapsed := time.Since(start).Seconds()
+	m, err := r.measure(pctx, src, env, "make", "-k", "pr-check")
+	out := m.Out
 
-	pr := &results.PRCheckResult{Target: "pr-check", DurationS: elapsed}
+	pr := &results.PRCheckResult{
+		Target: "pr-check", DurationS: m.WallS,
+		CPUS: m.CPUS, MaxRSSBytes: m.MaxRSS, TmpPeakBytes: m.TmpPeak, GoCacheBytes: dirSize(r.P.GoCacheDir()),
+	}
 	if err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
@@ -80,5 +79,6 @@ func (r *Runner) prcheckStage(ctx context.Context, res *results.Result) (string,
 	}
 
 	res.PRCheck = pr
-	return fmt.Sprintf("%.0fs exit %d (make pr-check)", pr.DurationS, pr.ExitCode), nil
+	return fmt.Sprintf("%.0fs (cpu %.0fs, rss %s) exit %d; cache %s tmp %s (make pr-check)", pr.DurationS, pr.CPUS, humanBytes(pr.MaxRSSBytes), pr.ExitCode,
+		humanBytes(pr.GoCacheBytes), humanBytes(pr.TmpPeakBytes)), nil
 }

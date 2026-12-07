@@ -145,3 +145,49 @@ func TestWalkTreeLayouts(t *testing.T) {
 		}
 	}
 }
+
+// the incremental rebuild edits a resource of the biggest service, whichever layout that service is in.
+func TestIncrementalProbe(t *testing.T) {
+	t.Parallel()
+	write := func(dir string, files map[string]string) {
+		for name, body := range files {
+			p := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	big := "\n// " + string(make([]byte, 4096)) + "\n"
+
+	flat := t.TempDir()
+	write(flat, map[string]string{
+		"internal/services/small/a_resource.go": "package small\n\nfunc resourceA() *pluginsdk.Resource {\n",
+		"internal/services/big/z_resource.go":   "package big\n\nfunc resourceZ() *pluginsdk.Resource {\n" + big,
+		"internal/services/big/b_resource.go":   "package big\n\nvar _ sdk.Resource = B{}\n",
+		"internal/services/big/a_helpers.go":    "package big\n",
+		"internal/services/big/client/a.go":     "package client\n\nfunc resourceNotOne() *pluginsdk.Resource {\n",
+	})
+	if got, want := filepath.ToSlash(incrementalProbe(flat)), "internal/services/big/b_resource.go"; got != want {
+		t.Errorf("flat probe = %q, want %q", got, want)
+	}
+
+	foldered := t.TempDir()
+	write(foldered, map[string]string{
+		"internal/services/small/a_resource.go":            "package small\n\nfunc resourceA() *pluginsdk.Resource {\n",
+		"internal/services/big/resources/z/resource.go":    "package z\n\nfunc RegisterResource() *pluginsdk.Resource {\n",
+		"internal/services/big/resources/z/r_create.go":    "package z\n" + big,
+		"internal/services/big/resources/b/resource.go":    "package b\n\nvar _ sdk.Resource = Resource{}\n",
+		"internal/services/big/resources/b/r_schema.go":    "package b\n",
+		"internal/services/big/resources/a/data_source.go": "package a\n\nfunc RegisterDataSource() *pluginsdk.Resource {\n",
+	})
+	if got, want := filepath.ToSlash(incrementalProbe(foldered)), "internal/services/big/resources/b/resource.go"; got != want {
+		t.Errorf("foldered probe = %q, want %q", got, want)
+	}
+
+	if got := incrementalProbe(t.TempDir()); got != "" {
+		t.Errorf("probe of an empty tree = %q, want none", got)
+	}
+}

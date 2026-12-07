@@ -51,12 +51,8 @@ func (r *Runner) testStage(ctx context.Context, res *results.Result) (string, er
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(tctx, name, args...)
-	cmd.Dir = src
-	cmd.Env = append(os.Environ(), env...)
-	start := time.Now()
-	out, err := cmd.CombinedOutput()
-	elapsed := time.Since(start).Seconds()
+	m, err := r.measure(tctx, src, env, name, args...)
+	out, elapsed := m.Out, m.WallS
 
 	failed := reTestFail.FindAllSubmatch(out, -1)
 	tr := &results.TestResult{
@@ -64,6 +60,9 @@ func (r *Runner) testStage(ctx context.Context, res *results.Result) (string, er
 		DurationS: elapsed,
 		Packages:  len(reTestOK.FindAll(out, -1)) + len(failed),
 		Failures:  len(failed),
+		// go builds one test binary per package with tests under GOTMPDIR, which is where a test run needs its disk;
+		// the cache was emptied above, so what is in it afterwards is this run's
+		CPUS: m.CPUS, MaxRSSBytes: m.MaxRSS, TmpPeakBytes: m.TmpPeak, GoCacheBytes: dirSize(r.P.GoCacheDir()),
 	}
 	for _, m := range failed {
 		tr.FailedPkg = append(tr.FailedPkg, string(m[1]))
@@ -81,7 +80,8 @@ func (r *Runner) testStage(ctx context.Context, res *results.Result) (string, er
 	}
 
 	res.Test = tr
-	return fmt.Sprintf("%.0fs pkgs %d failures %d exit %d (%s)", tr.DurationS, tr.Packages, tr.Failures, tr.ExitCode, tool), nil
+	return fmt.Sprintf("%.0fs (cpu %.0fs, rss %s) pkgs %d failures %d exit %d; cache %s tmp %s (%s)", tr.DurationS, tr.CPUS, humanBytes(tr.MaxRSSBytes),
+		tr.Packages, tr.Failures, tr.ExitCode, humanBytes(tr.GoCacheBytes), humanBytes(tr.TmpPeakBytes), tool), nil
 }
 
 // tfEnv points tests built on helper/resource at the pinned terraform via TF_ACC_TERRAFORM_PATH, so they never

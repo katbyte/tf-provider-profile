@@ -246,6 +246,17 @@ type BuildResult struct {
 	LocalBinaryBytes    int64   `json:"local_binary_bytes"`
 	StrippedBinaryBytes int64   `json:"stripped_binary_bytes"`
 	VetS                float64 `json:"vet_s,omitempty"`
+
+	// what the clean build cost besides wall time
+	CleanCPUS        float64 `json:"clean_cpu_s,omitempty"`         // user + system cpu across every compile and the link
+	CleanMaxRSSBytes int64   `json:"clean_max_rss_bytes,omitempty"` // largest single process: the biggest package's compile, or the link
+	LinkMaxRSSBytes  int64   `json:"link_max_rss_bytes,omitempty"`  // largest process of the warm rebuild, which only links
+	GoCacheBytes     int64   `json:"gocache_bytes,omitempty"`       // GOCACHE after the clean build
+	TmpPeakBytes     int64   `json:"tmp_peak_bytes,omitempty"`      // peak size of go's scratch dir (GOTMPDIR) during the clean build
+	// rebuild after appending a comment to one resource file with everything else cached: the edit-compile loop
+	IncrementalBuildS   float64 `json:"incremental_build_s,omitempty"`
+	IncrementalCompileS float64 `json:"incremental_compile_s,omitempty"` // the same edit, compiling what main imports without linking
+	IncrementalFile     string  `json:"incremental_file,omitempty"`      // the file edited, relative to the checkout
 }
 
 // LintResult times golangci-lint at the release tag.
@@ -265,6 +276,11 @@ type TestResult struct {
 	Packages  int      `json:"packages,omitempty"`        // packages reported ok or FAIL
 	Failures  int      `json:"failures,omitempty"`        // packages reported FAIL
 	FailedPkg []string `json:"failed_packages,omitempty"` // which ones, for the releases that ship a broken test
+
+	CPUS         float64 `json:"cpu_s,omitempty"`          // user + system cpu of the whole run
+	MaxRSSBytes  int64   `json:"max_rss_bytes,omitempty"`  // largest single process: a compile, a test binary's link, or a test binary
+	GoCacheBytes int64   `json:"gocache_bytes,omitempty"`  // GOCACHE after the run, emptied before it
+	TmpPeakBytes int64   `json:"tmp_peak_bytes,omitempty"` // peak size of go's scratch dir, where the per-package test binaries are linked
 }
 
 // PRCheckResult times the provider's aggregate pr-check make target, where one exists.
@@ -273,6 +289,11 @@ type PRCheckResult struct {
 	DurationS float64 `json:"duration_s"`
 	ExitCode  int     `json:"exit_code"`
 	FailTail  string  `json:"fail_tail,omitempty"` // last output lines when the target failed, for diagnosing
+
+	CPUS         float64 `json:"cpu_s,omitempty"`
+	MaxRSSBytes  int64   `json:"max_rss_bytes,omitempty"`
+	GoCacheBytes int64   `json:"gocache_bytes,omitempty"`  // GOCACHE after the gate, emptied before it
+	TmpPeakBytes int64   `json:"tmp_peak_bytes,omitempty"` // peak size of go's scratch dir during the gate
 }
 
 // Result is everything recorded for one release.

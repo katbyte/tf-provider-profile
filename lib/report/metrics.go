@@ -269,6 +269,16 @@ func sourceInt(get func(*results.SourceResult) int, ok func(*results.SourceResul
 	}
 }
 
+// buildBytes is a byte counter of the build stage that only exists once the stage has measured it
+func buildBytes(get func(*results.BuildResult) int64) func(*results.Result) (float64, bool) {
+	return func(r *results.Result) (float64, bool) {
+		if x := r.Build; x != nil && get(x) > 0 {
+			return f64(get(x))
+		}
+		return 0, false
+	}
+}
+
 func sourcePct(num, den func(*results.SourceResult) int) func(*results.Result) (float64, bool) {
 	return func(r *results.Result) (float64, bool) {
 		if x := r.Source; x != nil && den(x) > 0 {
@@ -879,6 +889,91 @@ func fixedDefs() []def {
 		{"build.stripped_binary_bytes", "Local build size (stripped)", "bytes", "build", "-ldflags=-s -w (sampled)", func(r *results.Result) (float64, bool) {
 			if x := bu(r); x != nil {
 				return f64(x.StrippedBinaryBytes)
+			}
+			return 0, false
+		}},
+		// what a build costs besides wall time. the per-resource folder layout multiplies packages, which moves all of
+		// these: more objects in the cache, more scratch files, more cpu spent on per-package overhead, less memory for
+		// the biggest single compile, and a far smaller rebuild after an edit
+		{"build.gocache_bytes", "Build cache size", "bytes", "build", "GOCACHE after a clean build: every compiled package of the release (sampled)", buildBytes(func(x *results.BuildResult) int64 { return x.GoCacheBytes })},
+		{"build.tmp_peak_bytes", "Build scratch disk (peak)", "bytes", "build", "peak size of go's work directory (GOTMPDIR) during the clean build, sampled every second: objects and link output before they are cached or installed (sampled)", buildBytes(func(x *results.BuildResult) int64 { return x.TmpPeakBytes })},
+		{"build.disk_bytes", "Build disk footprint", "bytes", "build", "build cache + peak scratch disk + the binary: the free space a clean build needs (sampled)", func(r *results.Result) (float64, bool) {
+			if x := bu(r); x != nil && x.GoCacheBytes > 0 {
+				return f64(x.GoCacheBytes + x.TmpPeakBytes + x.LocalBinaryBytes)
+			}
+			return 0, false
+		}},
+		{"build.clean_cpu_s", "Clean build cpu time", "s", "build", "user + system cpu across every compile and the link: the work done, independent of how many cores shared it (sampled)", func(r *results.Result) (float64, bool) {
+			if x := bu(r); x != nil && x.CleanCPUS > 0 {
+				return x.CleanCPUS, true
+			}
+			return 0, false
+		}},
+		{"build.clean_max_rss_bytes", "Build peak memory", "bytes", "build", "largest single process of the clean build: the compile of the biggest package, or the link (sampled)", buildBytes(func(x *results.BuildResult) int64 { return x.CleanMaxRSSBytes })},
+		{"build.link_max_rss_bytes", "Link peak memory", "bytes", "build", "largest process of the warm rebuild, where everything is cached and only the link runs (sampled)", buildBytes(func(x *results.BuildResult) int64 { return x.LinkMaxRSSBytes })},
+		{"build.incremental_build_s", "Rebuild after editing one resource", "s", "build", "go build after appending a comment to one resource of the largest service with everything else cached: the edit-compile loop. the file is in build.incremental_file of each result (sampled)", func(r *results.Result) (float64, bool) {
+			if x := bu(r); x != nil && x.IncrementalBuildS > 0 {
+				return x.IncrementalBuildS, true
+			}
+			return 0, false
+		}},
+		{"build.incremental_compile_s", "Recompile after editing one resource", "s", "build", "the same edit, compiling everything the main package imports without linking: what the layout of the service packages decides (sampled)", func(r *results.Result) (float64, bool) {
+			if x := bu(r); x != nil && x.IncrementalCompileS > 0 {
+				return x.IncrementalCompileS, true
+			}
+			return 0, false
+		}},
+		{"test.cpu_s", "Unit test cpu time", "s", "build", "user + system cpu of the whole unit test run, compiling included (sampled)", func(r *results.Result) (float64, bool) {
+			if x := te(r); x != nil && x.CPUS > 0 {
+				return x.CPUS, true
+			}
+			return 0, false
+		}},
+		{"test.max_rss_bytes", "Unit test peak memory", "bytes", "build", "largest single process of the unit test run: a compile, a test binary's link, or a test binary (sampled)", func(r *results.Result) (float64, bool) {
+			if x := te(r); x != nil && x.MaxRSSBytes > 0 {
+				return f64(x.MaxRSSBytes)
+			}
+			return 0, false
+		}},
+		{"test.gocache_bytes", "Unit test cache size", "bytes", "build", "GOCACHE after the unit test run, emptied before it (sampled)", func(r *results.Result) (float64, bool) {
+			if x := te(r); x != nil && x.GoCacheBytes > 0 {
+				return f64(x.GoCacheBytes)
+			}
+			return 0, false
+		}},
+		{"test.tmp_peak_bytes", "Unit test scratch disk (peak)", "bytes", "build", "peak size of go's work directory during the unit test run, where one test binary per package is linked (sampled)", func(r *results.Result) (float64, bool) {
+			if x := te(r); x != nil && x.GoCacheBytes > 0 {
+				return f64(x.TmpPeakBytes)
+			}
+			return 0, false
+		}},
+		{"test.disk_bytes", "Unit test disk footprint", "bytes", "build", "cache + peak scratch disk: the free space a cold unit test run needs (sampled)", func(r *results.Result) (float64, bool) {
+			if x := te(r); x != nil && x.GoCacheBytes > 0 {
+				return f64(x.GoCacheBytes + x.TmpPeakBytes)
+			}
+			return 0, false
+		}},
+		{"test.packages", "Unit test packages", "packages", "build", "packages the unit test run reported ok or FAIL: one test binary each (sampled)", func(r *results.Result) (float64, bool) {
+			if x := te(r); x != nil && x.Packages > 0 {
+				return f(x.Packages)
+			}
+			return 0, false
+		}},
+		{"prcheck.cpu_s", "PR checks cpu time", "s", "build", "user + system cpu of make pr-check (sampled)", func(r *results.Result) (float64, bool) {
+			if x := pc(r); x != nil && x.CPUS > 0 {
+				return x.CPUS, true
+			}
+			return 0, false
+		}},
+		{"prcheck.max_rss_bytes", "PR checks peak memory", "bytes", "build", "largest single process of make pr-check, usually the linter (sampled)", func(r *results.Result) (float64, bool) {
+			if x := pc(r); x != nil && x.MaxRSSBytes > 0 {
+				return f64(x.MaxRSSBytes)
+			}
+			return 0, false
+		}},
+		{"prcheck.disk_bytes", "PR checks disk footprint", "bytes", "build", "GOCACHE after make pr-check (emptied before it) + peak scratch disk during it (sampled)", func(r *results.Result) (float64, bool) {
+			if x := pc(r); x != nil && x.GoCacheBytes > 0 {
+				return f64(x.GoCacheBytes + x.TmpPeakBytes)
 			}
 			return 0, false
 		}},
