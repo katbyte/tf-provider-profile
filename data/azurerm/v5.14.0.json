@@ -17,11 +17,11 @@
       "os": "linux/amd64"
     },
     "source": {
-      "ran_at": "2026-11-13T20:48:58.542655399Z",
-      "duration_s": 8.020421743,
-      "host": "runnervmccnms",
-      "cpu": "AMD EPYC 9V45 96-Core Processor",
-      "os": "linux/amd64"
+      "ran_at": "2026-12-07T05:47:48.565427Z",
+      "duration_s": 8.796614625,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
     },
     "startup": {
       "ran_at": "2026-11-13T20:48:55.740249113Z",
@@ -713,8 +713,8 @@
     "services": 133,
     "typed_resources": 428,
     "typed_data_sources": 116,
-    "untyped_resources": 333,
-    "untyped_data_sources": 106,
+    "untyped_resources": 679,
+    "untyped_data_sources": 263,
     "test_funcs": 11144,
     "acc_test_funcs": 9972,
     "files_importing_legacy_sdk": 96,
@@ -722,21 +722,21 @@
     "files_importing_giovanni": 42,
     "files_importing_autorest": 49,
     "files_importing_go_azure_sdk": 4306,
-    "resource_files_legacy_sdk": 25,
-    "resource_files_go_azure_sdk": 840,
-    "resource_files_both_sdk": 65,
-    "resource_files_no_sdk": 48,
+    "resource_files_legacy_sdk": 63,
+    "resource_files_go_azure_sdk": 1259,
+    "resource_files_both_sdk": 118,
+    "resource_files_no_sdk": 41,
     "sdk_by_kind": {
       "action": {
         "go_azure_sdk": 7
       },
       "data_source": {
-        "both": 8,
+        "both": 9,
         "giovanni": 3,
-        "go_azure_sdk": 192,
-        "kermit": 1,
-        "none": 17,
-        "track1": 1
+        "go_azure_sdk": 323,
+        "kermit": 5,
+        "none": 37,
+        "track1": 2
       },
       "ephemeral": {
         "go_azure_sdk": 1,
@@ -747,37 +747,40 @@
         "none": 3
       },
       "resource": {
-        "both": 57,
+        "both": 109,
         "giovanni": 5,
-        "go_azure_sdk": 649,
-        "kermit": 3,
-        "none": 31,
-        "track1": 12
+        "go_azure_sdk": 937,
+        "kermit": 31,
+        "none": 4,
+        "track1": 17
       }
     },
     "sdk_usage": {
-      "giovanni": 21,
-      "go_azure_sdk": 905,
-      "kermit": 33,
-      "track1": 36
+      "giovanni": 23,
+      "go_azure_sdk": 1377,
+      "kermit": 113,
+      "track1": 45
     },
-    "identity_resource_files": 140,
-    "preflight_resource_files": 2,
+    "identity_resource_files": 197,
+    "preflight_resource_files": 6,
     "deprecated_resource_files": 20,
-    "resource_files_without_tests": 3,
-    "resource_files_total": 978,
+    "resource_files_without_tests": 6,
+    "resource_files_total": 1481,
+    "resource_files_foldered": 802,
+    "resource_packages": 614,
+    "services_fully_foldered": 81,
     "nolint_directives": 166,
     "todos": 537,
-    "services_with_resources": 112,
-    "services_fully_typed": 76,
-    "services_fully_go_azure_sdk": 100,
-    "services_fully_untyped": 12,
-    "services_fully_identity": 12,
-    "services_fully_list": 15,
+    "services_with_resources": 133,
+    "services_fully_typed": 39,
+    "services_fully_go_azure_sdk": 114,
+    "services_fully_untyped": 37,
+    "services_fully_identity": 13,
+    "services_fully_list": 8,
     "services_using_framework": 44,
-    "services_using_kermit": 7,
-    "services_using_giovanni": 2,
-    "services_using_track1": 4,
+    "services_using_kermit": 10,
+    "services_using_giovanni": 4,
+    "services_using_track1": 6,
     "docs_resources": 1109,
     "docs_data_sources": 399,
     "docs_ephemeral": 2,

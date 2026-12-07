@@ -17,11 +17,11 @@
       "os": "linux/amd64"
     },
     "source": {
-      "ran_at": "2026-10-16T17:54:48.110517265Z",
-      "duration_s": 12.899500264,
-      "host": "runnervm8k3b6",
-      "cpu": "AMD EPYC 9V74 80-Core Processor",
-      "os": "linux/amd64"
+      "ran_at": "2026-12-07T05:47:13.717191Z",
+      "duration_s": 8.955316708,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
     },
     "startup": {
       "ran_at": "2026-10-16T17:54:44.847152983Z",
@@ -722,8 +722,8 @@
     "services": 128,
     "typed_resources": 422,
     "typed_data_sources": 114,
-    "untyped_resources": 682,
-    "untyped_data_sources": 254,
+    "untyped_resources": 685,
+    "untyped_data_sources": 258,
     "test_funcs": 10695,
     "acc_test_funcs": 9537,
     "files_importing_legacy_sdk": 79,
@@ -732,9 +732,9 @@
     "files_importing_autorest": 43,
     "files_importing_go_azure_sdk": 2077,
     "resource_files_legacy_sdk": 67,
-    "resource_files_go_azure_sdk": 1240,
+    "resource_files_go_azure_sdk": 1248,
     "resource_files_both_sdk": 117,
-    "resource_files_no_sdk": 41,
+    "resource_files_no_sdk": 40,
     "sdk_by_kind": {
       "action": {
         "go_azure_sdk": 7
@@ -742,7 +742,7 @@
       "data_source": {
         "both": 9,
         "giovanni": 3,
-        "go_azure_sdk": 311,
+        "go_azure_sdk": 315,
         "kermit": 6,
         "none": 36,
         "track1": 3
@@ -757,31 +757,34 @@
       "resource": {
         "both": 108,
         "giovanni": 5,
-        "go_azure_sdk": 932,
+        "go_azure_sdk": 936,
         "kermit": 33,
-        "none": 5,
+        "none": 4,
         "track1": 17
       }
     },
     "sdk_usage": {
       "giovanni": 23,
-      "go_azure_sdk": 1357,
+      "go_azure_sdk": 1365,
       "kermit": 115,
       "track1": 46
     },
-    "identity_resource_files": 190,
-    "preflight_resource_files": 5,
+    "identity_resource_files": 192,
+    "preflight_resource_files": 6,
     "deprecated_resource_files": 20,
     "resource_files_without_tests": 7,
-    "resource_files_total": 1465,
+    "resource_files_total": 1472,
+    "resource_files_foldered": 14,
+    "resource_packages": 10,
+    "services_fully_foldered": 3,
     "nolint_directives": 150,
     "todos": 525,
     "services_with_resources": 128,
-    "services_fully_typed": 40,
+    "services_fully_typed": 38,
     "services_fully_go_azure_sdk": 109,
     "services_fully_untyped": 35,
     "services_fully_identity": 12,
-    "services_fully_list": 8,
+    "services_fully_list": 7,
     "services_using_framework": 42,
     "services_using_kermit": 10,
     "services_using_giovanni": 4,
