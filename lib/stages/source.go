@@ -24,12 +24,16 @@ var (
 	// lowercase first letter keeps exported state-migration helpers (ResourceFooV0) out
 	reUntypedResource = regexp.MustCompile(`(?m)^func (resource[A-Za-z0-9]*|[a-z][A-Za-z0-9]*Resource)\(\) \*(pluginsdk|schema)\.Resource \{`)
 	reUntypedDataSrc  = regexp.MustCompile(`(?m)^func (dataSource[A-Za-z0-9]*|[a-z][A-Za-z0-9]*DataSource)\(\) \*(pluginsdk|schema)\.Resource \{`)
-	reTestFunc        = regexp.MustCompile(`(?m)^func Test[A-Za-z0-9_]*\(`)
-	reAccTestFunc     = regexp.MustCompile(`(?m)^func TestAcc[A-Za-z0-9_]*\(`)
-	reTypedList       = typedAssertion("FrameworkListWrappedResource")
-	reTypedAction     = typedAssertion("Action")
-	reTypedEphemeral  = typedAssertion("EphemeralResource")
-	reIdentity        = regexp.MustCompile(`Identity:\s*&(schema|pluginsdk)\.ResourceIdentity\{|` + assertionPattern("ResourceWithIdentity"))
+	// the per-resource folder layout (azurerm v5.10.0+) gives every untyped resource the same constructor name in a
+	// package of its own; the looser patterns above would also pick up the nested-block helpers living beside it
+	reFolderedResource = regexp.MustCompile(`(?m)^func RegisterResource\(\) \*(pluginsdk|schema)\.Resource \{`)
+	reFolderedDataSrc  = regexp.MustCompile(`(?m)^func RegisterDataSource\(\) \*(pluginsdk|schema)\.Resource \{`)
+	reTestFunc         = regexp.MustCompile(`(?m)^func Test[A-Za-z0-9_]*\(`)
+	reAccTestFunc      = regexp.MustCompile(`(?m)^func TestAcc[A-Za-z0-9_]*\(`)
+	reTypedList        = typedAssertion("FrameworkListWrappedResource")
+	reTypedAction      = typedAssertion("Action")
+	reTypedEphemeral   = typedAssertion("EphemeralResource")
+	reIdentity         = regexp.MustCompile(`Identity:\s*&(schema|pluginsdk)\.ResourceIdentity\{|` + assertionPattern("ResourceWithIdentity"))
 	// resources wired into the preflight validation helper, which checks a deployment with ARM during plan
 	rePreflight       = regexp.MustCompile(`"[^"]+/internal/preflight"`)
 	reImportLegacySDK = regexp.MustCompile(`"github\.com/Azure/azure-sdk-for-go/`)
@@ -203,17 +207,67 @@ func countDocs(src string, sr *results.SourceResult) {
 	sr.DocsGuides = first("guides")
 }
 
+// serviceUnit is what one resource, data source, list, action or ephemeral declares and imports. In the flat layout
+// that is a single file (internal/services/<svc>/foo_resource.go), so every file is its own unit. In the per-resource
+// folder layout azurerm moved to from v5.10.0 the same resource is spread over resource.go and r_*.go in a package of
+// its own, where the registration, the sdk imports and the preflight wiring each sit in a different file, so the files
+// are merged into one unit before anything is classified.
+type serviceUnit struct {
+	path     string // the file standing for the unit, which a sibling _test.go is looked up from
+	svc      string // the directory right under internal/services (or internal/service)
+	foldered bool
+
+	typedRes, typedDS, list, action, ephemeral bool
+	untypedRes, untypedDS                      int
+	track1, kermit, giovanni, modern           bool
+	identity, preflight, deprecated            bool
+}
+
+// folderedUnit maps a service file to the file standing for its unit, and reports whether it sits in the per-resource
+// folder layout: internal/services/<svc>/resources/<name>/{resource.go,r_*.go} is one resource and
+// internal/services/<svc>/actions/<name>/action*.go one action. Everything else in those folders (data_source.go,
+// list.go, ephemeral.go, helpers) is a unit by itself, the same as every file of the flat layout.
+func folderedUnit(rel string) (string, bool) {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	if len(parts) != 6 || (parts[3] != "resources" && parts[3] != "actions") {
+		return rel, false
+	}
+	switch {
+	case strings.HasPrefix(parts[5], "r_"):
+		parts[5] = "resource.go"
+	case strings.HasPrefix(parts[5], "action_"):
+		parts[5] = "action.go"
+	}
+	return filepath.Join(parts...), true
+}
+
+func (u *serviceUnit) add(b []byte) {
+	if u.foldered {
+		u.untypedRes += len(reFolderedResource.FindAllIndex(b, -1))
+		u.untypedDS += len(reFolderedDataSrc.FindAllIndex(b, -1))
+	} else {
+		u.untypedRes += len(reUntypedResource.FindAllIndex(b, -1))
+		u.untypedDS += len(reUntypedDataSrc.FindAllIndex(b, -1))
+	}
+	u.typedRes = u.typedRes || reTypedResource.Match(b)
+	u.typedDS = u.typedDS || reTypedDataSource.Match(b)
+	u.list = u.list || reTypedList.Match(b)
+	u.action = u.action || reTypedAction.Match(b)
+	u.ephemeral = u.ephemeral || reTypedEphemeral.Match(b)
+	u.track1 = u.track1 || reImportLegacySDK.Match(b)
+	u.kermit = u.kermit || reImportKermit.Match(b)
+	u.giovanni = u.giovanni || reImportGiovanni.Match(b)
+	u.modern = u.modern || reImportGoAzure.Match(b)
+	u.identity = u.identity || reIdentity.Match(b)
+	u.preflight = u.preflight || rePreflight.Match(b)
+	u.deprecated = u.deprecated || reDeprecation.Match(b)
+}
+
 // walkTree counts files and go lines, separating vendor and tests, and greps the service packages for resource
 // registration patterns.
 func walkTree(src string, sr *results.SourceResult) error {
-	typedRes, typedDS := map[string]bool{}, map[string]bool{}
-	// per service package: whether any untyped or legacy-sdk resource file remains
-	type svcState struct {
-		files, untyped, legacy, kermit, giovanni, track1        int
-		resources, typed, identity, preflight, lists, framework int
-	}
-	services := map[string]*svcState{}
-	var resourceFiles []string
+	units := map[string]*serviceUnit{}
+	resourcePackages := map[string]bool{}
 	if err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -262,149 +316,29 @@ func walkTree(src string, sr *results.SourceResult) error {
 		}
 
 		if strings.HasPrefix(rel, filepath.Join("internal", "services")) || strings.HasPrefix(rel, filepath.Join("internal", "service")) {
-			if reTypedResource.Match(b) {
-				typedRes[path] = true
+			key, foldered := folderedUnit(rel)
+			u := units[key]
+			if u == nil {
+				u = &serviceUnit{path: filepath.Join(src, key), foldered: foldered}
+				if parts := strings.Split(rel, string(filepath.Separator)); len(parts) > 2 {
+					u.svc = parts[2]
+				}
+				units[key] = u
 			}
-			if reTypedDataSource.Match(b) {
-				typedDS[path] = true
+			if foldered {
+				resourcePackages[filepath.Dir(rel)] = true
 			}
-			untyped := len(reUntypedResource.FindAllIndex(b, -1)) + len(reUntypedDataSrc.FindAllIndex(b, -1))
-			sr.UntypedResources += len(reUntypedResource.FindAllIndex(b, -1))
-			sr.UntypedDataSources += len(reUntypedDataSrc.FindAllIndex(b, -1))
-			track1, kermit, modern := reImportLegacySDK.Match(b), reImportKermit.Match(b), reImportGoAzure.Match(b)
-			giovanni := reImportGiovanni.Match(b)
-			legacy := track1 || kermit || giovanni
-			// classes: go_azure_sdk | both (a legacy client and go-azure-sdk) | kermit | giovanni | track1 | none.
-			// a file on more than one legacy client is rare and lands in the first case that matches
-			class := sdkNone
-			switch {
-			case legacy && modern:
-				class = sdkBoth
-			case kermit:
-				class = sdkKermit
-			case giovanni:
-				class = sdkGiovanni
-			case track1:
-				class = sdkTrack1
-			case modern:
-				class = sdkGoAzure
-			}
-			// the service is the directory right under internal/services (or internal/service)
-			svcName := ""
-			if parts := strings.Split(rel, string(filepath.Separator)); len(parts) > 2 {
-				svcName = parts[2]
-			}
-			isResourceFile := untyped > 0 || typedRes[path] || typedDS[path]
-			if isResourceFile {
-				resourceFiles = append(resourceFiles, path)
-				if reDeprecation.Match(b) {
-					sr.DeprecatedResourceFiles++
-				}
-				switch class {
-				case sdkBoth:
-					sr.ResourceFilesBothSDK++
-				case sdkKermit, sdkGiovanni, sdkTrack1:
-					sr.ResourceFilesLegacySDK++
-				case sdkGoAzure:
-					sr.ResourceFilesGoAzureSDK++
-				default:
-					sr.ResourceFilesNoSDK++
-				}
-				// the class above is one label per file, so a file part way through a migration lands in "both" and
-				// disappears from the kermit and track1 counts. these tally each family separately, counting a mixed
-				// file under every family it imports, which is what "still using kermit" has to mean
-				if sr.SDKUsage == nil {
-					sr.SDKUsage = map[string]int{}
-				}
-				for fam, used := range map[string]bool{sdkGoAzure: modern, sdkKermit: kermit, sdkGiovanni: giovanni, sdkTrack1: track1} {
-					if used {
-						sr.SDKUsage[fam]++
-					}
-				}
-			}
-			kinds := map[string]bool{
-				"resource":    len(reUntypedResource.FindAllIndex(b, -1)) > 0 || typedRes[path],
-				"data_source": len(reUntypedDataSrc.FindAllIndex(b, -1)) > 0 || typedDS[path],
-				"list":        reTypedList.Match(b),
-				"action":      reTypedAction.Match(b),
-				"ephemeral":   reTypedEphemeral.Match(b),
-			}
-			for kind, ok := range kinds {
-				if !ok {
-					continue
-				}
-				if sr.SDKByKind == nil {
-					sr.SDKByKind = map[string]map[string]int{}
-				}
-				if sr.SDKByKind[kind] == nil {
-					sr.SDKByKind[kind] = map[string]int{}
-				}
-				sr.SDKByKind[kind][class]++
-			}
-			identity, preflight := kinds["resource"] && reIdentity.Match(b), kinds["resource"] && rePreflight.Match(b)
-			if identity {
-				sr.IdentityResourceFiles++
-			}
-			if preflight {
-				sr.PreflightResourceFiles++
-			}
-			// per-service tallies run here rather than in the resource-file branch above, because a list resource,
-			// action or ephemeral declares its own interface and so never passes that branch's test
-			framework := kinds["list"] || kinds["action"] || kinds["ephemeral"]
-			if svcName != "" && (isResourceFile || framework) {
-				st := services[svcName]
-				if st == nil {
-					st = &svcState{}
-					services[svcName] = st
-				}
-				if isResourceFile {
-					st.files++
-					if untyped > 0 {
-						st.untyped++
-					}
-					if legacy {
-						st.legacy++
-					}
-					// per family and not exclusive, the same way the resource tallies work: a service counts as
-					// using kermit even where the file has already been half moved onto go-azure-sdk
-					if kermit {
-						st.kermit++
-					}
-					if giovanni {
-						st.giovanni++
-					}
-					if track1 {
-						st.track1++
-					}
-				}
-				// a service is only "complete" for identity, preflight or list resources once every one of its
-				// resources has one, which is the milestone worth counting
-				if kinds["resource"] {
-					st.resources++
-					if typedRes[path] {
-						st.typed++
-					}
-					if identity {
-						st.identity++
-					}
-					if preflight {
-						st.preflight++
-					}
-				}
-				if kinds["list"] {
-					st.lists++
-				}
-				if framework {
-					st.framework++
-				}
-			}
+			u.add(b)
+
+			// these stay per file, which is what they have always counted: a resource split over several files in
+			// the folder layout is several files importing the sdk
 			if reImportLegacySDK.Match(b) {
 				sr.FilesImportingLegacySDK++
 			}
 			if reImportKermit.Match(b) {
 				sr.FilesImportingKermit++
 			}
-			if giovanni {
+			if reImportGiovanni.Match(b) {
 				sr.FilesImportingGiovanni++
 			}
 			if reImportAutorest.Match(b) {
@@ -414,22 +348,166 @@ func walkTree(src string, sr *results.SourceResult) error {
 				sr.FilesImportingGoAzureSDK++
 			}
 		}
-		sr.TypedResources = len(typedRes)
-		sr.TypedDataSources = len(typedDS)
 		return nil
 	}); err != nil {
 		return err
 	}
-	sr.ResourceFilesTotal = len(resourceFiles)
-	for _, f := range resourceFiles {
-		if _, err := os.Stat(strings.TrimSuffix(f, ".go") + "_test.go"); err != nil {
-			sr.ResourceFilesWithoutTests++
+	sr.ResourcePackages = len(resourcePackages)
+
+	// per service package: whether any untyped, legacy-sdk or flat-layout resource remains
+	type svcState struct {
+		files, untyped, legacy, kermit, giovanni, track1, flat  int
+		resources, typed, identity, preflight, lists, framework int
+	}
+	services := map[string]*svcState{}
+	for _, u := range units {
+		if u.typedRes {
+			sr.TypedResources++
+		}
+		if u.typedDS {
+			sr.TypedDataSources++
+		}
+		untyped := u.untypedRes + u.untypedDS
+		sr.UntypedResources += u.untypedRes
+		sr.UntypedDataSources += u.untypedDS
+		legacy := u.track1 || u.kermit || u.giovanni
+		// classes: go_azure_sdk | both (a legacy client and go-azure-sdk) | kermit | giovanni | track1 | none.
+		// a unit on more than one legacy client is rare and lands in the first case that matches
+		class := sdkNone
+		switch {
+		case legacy && u.modern:
+			class = sdkBoth
+		case u.kermit:
+			class = sdkKermit
+		case u.giovanni:
+			class = sdkGiovanni
+		case u.track1:
+			class = sdkTrack1
+		case u.modern:
+			class = sdkGoAzure
+		}
+		isResourceFile := untyped > 0 || u.typedRes || u.typedDS
+		if isResourceFile {
+			sr.ResourceFilesTotal++
+			if u.foldered {
+				sr.ResourceFilesFoldered++
+			}
+			if _, err := os.Stat(strings.TrimSuffix(u.path, ".go") + "_test.go"); err != nil {
+				sr.ResourceFilesWithoutTests++
+			}
+			if u.deprecated {
+				sr.DeprecatedResourceFiles++
+			}
+			switch class {
+			case sdkBoth:
+				sr.ResourceFilesBothSDK++
+			case sdkKermit, sdkGiovanni, sdkTrack1:
+				sr.ResourceFilesLegacySDK++
+			case sdkGoAzure:
+				sr.ResourceFilesGoAzureSDK++
+			default:
+				sr.ResourceFilesNoSDK++
+			}
+			// the class above is one label per unit, so one part way through a migration lands in "both" and
+			// disappears from the kermit and track1 counts. these tally each family separately, counting a mixed
+			// unit under every family it imports, which is what "still using kermit" has to mean
+			if sr.SDKUsage == nil {
+				sr.SDKUsage = map[string]int{}
+			}
+			for fam, used := range map[string]bool{sdkGoAzure: u.modern, sdkKermit: u.kermit, sdkGiovanni: u.giovanni, sdkTrack1: u.track1} {
+				if used {
+					sr.SDKUsage[fam]++
+				}
+			}
+		}
+		kinds := map[string]bool{
+			"resource":    u.untypedRes > 0 || u.typedRes,
+			"data_source": u.untypedDS > 0 || u.typedDS,
+			"list":        u.list,
+			"action":      u.action,
+			"ephemeral":   u.ephemeral,
+		}
+		for kind, ok := range kinds {
+			if !ok {
+				continue
+			}
+			if sr.SDKByKind == nil {
+				sr.SDKByKind = map[string]map[string]int{}
+			}
+			if sr.SDKByKind[kind] == nil {
+				sr.SDKByKind[kind] = map[string]int{}
+			}
+			sr.SDKByKind[kind][class]++
+		}
+		identity, preflight := kinds["resource"] && u.identity, kinds["resource"] && u.preflight
+		if identity {
+			sr.IdentityResourceFiles++
+		}
+		if preflight {
+			sr.PreflightResourceFiles++
+		}
+		// per-service tallies run here rather than in the resource-file branch above, because a list resource,
+		// action or ephemeral declares its own interface and so never passes that branch's test
+		framework := kinds["list"] || kinds["action"] || kinds["ephemeral"]
+		if u.svc == "" || (!isResourceFile && !framework) {
+			continue
+		}
+		st := services[u.svc]
+		if st == nil {
+			st = &svcState{}
+			services[u.svc] = st
+		}
+		if isResourceFile {
+			st.files++
+			if untyped > 0 {
+				st.untyped++
+			}
+			if !u.foldered {
+				st.flat++
+			}
+			if legacy {
+				st.legacy++
+			}
+			// per family and not exclusive, the same way the resource tallies work: a service counts as
+			// using kermit even where the resource has already been half moved onto go-azure-sdk
+			if u.kermit {
+				st.kermit++
+			}
+			if u.giovanni {
+				st.giovanni++
+			}
+			if u.track1 {
+				st.track1++
+			}
+		}
+		// a service is only "complete" for identity, preflight or list resources once every one of its
+		// resources has one, which is the milestone worth counting
+		if kinds["resource"] {
+			st.resources++
+			if u.typedRes {
+				st.typed++
+			}
+			if identity {
+				st.identity++
+			}
+			if preflight {
+				st.preflight++
+			}
+		}
+		if kinds["list"] {
+			st.lists++
+		}
+		if framework {
+			st.framework++
 		}
 	}
 	sr.ServicesWithResources = len(services)
 	for _, st := range services {
 		if st.untyped == 0 {
 			sr.ServicesFullyTyped++
+		}
+		if st.files > 0 && st.flat == 0 {
+			sr.ServicesFullyFoldered++
 		}
 		if st.resources > 0 {
 			if st.typed == 0 {

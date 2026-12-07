@@ -36,6 +36,10 @@ type releaseInfo struct {
 	DepsAdded []string          `json:"deps_added,omitempty"` // modules linked that the previous release did not have
 	DepsGone  []string          `json:"deps_removed,omitempty"`
 	Stages    map[string]string `json:"stages"` // stage -> ok | failed: <err>
+
+	// resources and data sources in the source tree and how many live in a per-resource package, for the layout marker
+	ResourceFiles int `json:"resource_files,omitempty"`
+	Foldered      int `json:"foldered,omitempty"`
 }
 
 type data struct {
@@ -175,6 +179,9 @@ func build(p *provider.Provider, all []*results.Result) data {
 		}
 		if r.Build != nil {
 			ri.Toolchain = r.Build.GoToolchain
+		}
+		if r.Source != nil {
+			ri.ResourceFiles, ri.Foldered = r.Source.ResourceFilesTotal, r.Source.ResourceFilesFoldered
 		}
 		for s, m := range r.Stages {
 			if m.Error != "" {

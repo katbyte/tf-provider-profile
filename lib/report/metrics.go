@@ -631,6 +631,14 @@ func fixedDefs() []def {
 		{"source.deprecated_resource_files", "Deprecated resources", "files", "resources", "resource and data source files carrying a resource-level deprecation", sourceInt(func(x *results.SourceResult) int { return x.DeprecatedResourceFiles }, debtKnown)},
 		{"source.resource_files_without_tests", "Resources without a test file", "files", "resources", "resource and data source files with no sibling _test.go", sourceInt(func(x *results.SourceResult) int { return x.ResourceFilesWithoutTests }, debtKnown)},
 		{"source.resource_files_total", "Resource files", "files", "resources", "files defining a resource or data source", sourceInt(func(x *results.SourceResult) int { return x.ResourceFilesTotal }, debtKnown)},
+		// the layout migration azurerm started in v5.10.0: every resource leaves the flat service package for a
+		// package of its own. it multiplies files and packages without changing what the provider does, so it gets
+		// its own series to read the size, build and lint trends against
+		{"source.layout_foldered", "Resources in per-resource folders", "files", "resources", "resources and data sources living in a package of their own (internal/services/<svc>/resources/<name>/) rather than as one file in the service package", sourceInt(func(x *results.SourceResult) int { return x.ResourceFilesFoldered }, debtKnown)},
+		{"source.layout_flat", "Resources left in the flat layout", "files", "resources", "resources and data sources still declared as a file in the service package; reaches zero when the layout migration is done", sourceInt(func(x *results.SourceResult) int { return x.ResourceFilesTotal - x.ResourceFilesFoldered }, debtKnown)},
+		{"source.layout_foldered_pct", "Per-resource folder layout share", "pct", "resources", "resources and data sources in a package of their own / all of them", sourcePct(func(x *results.SourceResult) int { return x.ResourceFilesFoldered }, func(x *results.SourceResult) int { return x.ResourceFilesTotal })},
+		{"source.layout_packages", "Per-resource packages", "packages", "resources", "package directories under internal/services/<svc>/resources/ and actions/: each is one more go package to compile, link and lint", sourceInt(func(x *results.SourceResult) int { return x.ResourcePackages }, debtKnown)},
+		{"source.layout_services", "Services fully on per-resource folders", "packages", "resources", "services with no resource or data source left in the flat layout", sourceInt(func(x *results.SourceResult) int { return x.ServicesFullyFoldered }, debtKnown)},
 		{"source.nolint_directives", "nolint directives", "entries", "source", "//nolint comments in non-vendor go files", sourceInt(func(x *results.SourceResult) int { return x.NolintDirectives }, debtKnown)},
 		{"source.todos", "TODO / FIXME mentions", "entries", "source", "in non-vendor go files", sourceInt(func(x *results.SourceResult) int { return x.Todos }, debtKnown)},
 		{"source.services_with_resources", "Services with resources", "packages", "resources", "service packages holding at least one resource or data source file", sourceInt(func(x *results.SourceResult) int { return x.ServicesWithResources }, debtKnown)},
@@ -960,14 +968,16 @@ func upIs(d def) string {
 		"startup.init_ms", "startup.init_heap_bytes", "startup.init_allocs",
 		"source.files_importing_legacy_sdk", "source.files_importing_kermit", "source.files_importing_giovanni", "source.files_importing_autorest",
 		"source.resource_files_legacy_sdk", "source.resource_files_both_sdk", "source.sdk_remaining", "source.sdk_remaining_pct",
-		"source.services_using_legacy", "source.services_using_kermit", "source.services_using_giovanni", "source.services_using_track1":
+		"source.services_using_legacy", "source.services_using_kermit", "source.services_using_giovanni", "source.services_using_track1",
+		"source.layout_flat":
 		return "bad"
 	case "source.typed_resource_pct", "source.typed_data_source_pct", "source.typed_pct", "source.typed_resources", "source.typed_data_sources",
 		"schema.identity_coverage_pct", "schema.list_coverage_pct", "schema.identity_resources", "schema.list_resources",
 		"source.identity_resource_files", "source.preflight_resource_files",
 		"schema.attrs_described", "schema.attrs_described_pct", "source.services_fully_typed", "source.services_fully_typed_pct",
 		"source.services_fully_go_azure_sdk", "source.services_fully_go_azure_sdk_pct",
-		"source.services_fully_identity", "source.services_fully_preflight", "source.services_fully_list", "source.services_using_framework":
+		"source.services_fully_identity", "source.services_fully_preflight", "source.services_fully_list", "source.services_using_framework",
+		"source.layout_foldered", "source.layout_foldered_pct", "source.layout_services":
 		return "good"
 	}
 	return "neutral"
@@ -1005,8 +1015,14 @@ func buildMetrics(all []*results.Result, plats []string) []Metric {
 	defs = append(defs, fixedDefs()...)
 	defs = append(defs, sdkKindDefs()...)
 
+	// the folder layout series would be flat zeroes for a provider that never adopted the layout
+	layoutSeen := slices.ContainsFunc(all, func(r *results.Result) bool { return r.Source != nil && r.Source.ResourceFilesFoldered > 0 })
+
 	var ms []Metric
 	for _, d := range defs {
+		if !layoutSeen && strings.HasPrefix(d.key, "source.layout_") {
+			continue
+		}
 		m := Metric{Key: d.key, Label: d.label, Unit: d.unit, Group: d.group, Desc: d.desc, UpIs: upIs(d), Values: make([]*float64, len(all))}
 		found := false
 		for i, r := range all {

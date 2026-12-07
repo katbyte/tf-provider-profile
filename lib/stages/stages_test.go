@@ -82,3 +82,66 @@ func TestCountLines(t *testing.T) {
 		t.Errorf("countLines = %d, %d; want 4, 2", total, code)
 	}
 }
+
+// one service still in the flat layout and one moved to per-resource folders must count the same way: a foldered
+// resource is one resource however many files it is split over, with its sdk imports and preflight wiring merged.
+func TestWalkTreeLayouts(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	files := map[string]string{
+		// flat: an untyped resource on kermit, a typed data source, a test for the resource only
+		"internal/services/flat/thing_resource.go":      "package flat\n\nimport \"github.com/jackofallops/kermit/sdk/x\"\n\nfunc resourceThing() *pluginsdk.Resource {\n",
+		"internal/services/flat/thing_resource_test.go": "package flat\n",
+		"internal/services/flat/thing_data_source.go":   "package flat\n\nvar _ sdk.DataSource = ThingDataSource{}\n",
+		// foldered: an untyped resource whose sdk import and preflight wiring sit in r_create.go and whose r_read.go
+		// holds a nested-block helper that is not a resource, a typed resource, an untyped data source and a list
+		"internal/services/moved/resources/thing/resource.go":      "package thing\n\nfunc RegisterResource() *pluginsdk.Resource {\n\treturn &pluginsdk.Resource{\n\t\tIdentity: &schema.ResourceIdentity{},\n",
+		"internal/services/moved/resources/thing/r_create.go":      "package thing\n\nimport (\n\t\"github.com/hashicorp/go-azure-sdk/resource-manager/x/2025-01-01/things\"\n\t\"github.com/hashicorp/terraform-provider-azurerm/internal/preflight\"\n)\n",
+		"internal/services/moved/resources/thing/r_read.go":        "package thing\n\nfunc resourceThingDiskSchema() *pluginsdk.Resource {\n",
+		"internal/services/moved/resources/thing/resource_test.go": "package thing\n",
+		"internal/services/moved/resources/thing/data_source.go":   "package thing\n\nfunc RegisterDataSource() *pluginsdk.Resource {\n",
+		"internal/services/moved/resources/thing/list.go":          "package thing\n\nvar _ sdk.FrameworkListWrappedResource = &ListResource{}\n",
+		"internal/services/moved/resources/other/resource.go":      "package other\n\nvar _ sdk.ResourceWithUpdate = Resource{}\n",
+		"internal/services/moved/resources/other/r_models.go":      "package other\n",
+		"internal/services/moved/actions/poke/action.go":           "package poke\n\nvar _ sdk.Action = Action{}\n",
+		"internal/services/moved/registration.go":                  "package moved\n",
+	}
+	for name, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sr := &results.SourceResult{}
+	if err := walkTree(dir, sr); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{
+		"typed_resources": sr.TypedResources, "untyped_resources": sr.UntypedResources,
+		"typed_data_sources": sr.TypedDataSources, "untyped_data_sources": sr.UntypedDataSources,
+		"resource_files_total": sr.ResourceFilesTotal, "resource_files_foldered": sr.ResourceFilesFoldered,
+		"resource_packages": sr.ResourcePackages, "services_fully_foldered": sr.ServicesFullyFoldered,
+		"without_tests": sr.ResourceFilesWithoutTests, "identity": sr.IdentityResourceFiles, "preflight": sr.PreflightResourceFiles,
+		"go_azure_sdk": sr.ResourceFilesGoAzureSDK, "legacy_sdk": sr.ResourceFilesLegacySDK, "no_sdk": sr.ResourceFilesNoSDK,
+		"lists": sr.SDKByKind["list"][sdkNone], "actions": sr.SDKByKind["action"][sdkNone],
+		"services": sr.ServicesWithResources, "files_importing_go_azure_sdk": sr.FilesImportingGoAzureSDK,
+	}
+	want := map[string]int{
+		"typed_resources": 1, "untyped_resources": 2,
+		"typed_data_sources": 1, "untyped_data_sources": 1,
+		"resource_files_total": 5, "resource_files_foldered": 3,
+		"resource_packages": 3, "services_fully_foldered": 1,
+		"without_tests": 3, "identity": 1, "preflight": 1,
+		"go_azure_sdk": 1, "legacy_sdk": 1, "no_sdk": 3,
+		"lists": 1, "actions": 1,
+		"services": 2, "files_importing_go_azure_sdk": 1,
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s = %d, want %d", k, got[k], w)
+		}
+	}
+}

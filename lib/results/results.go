@@ -183,6 +183,12 @@ type SourceResult struct {
 	// resource/data source files with no sibling _test.go
 	ResourceFilesWithoutTests int `json:"resource_files_without_tests,omitempty"`
 	ResourceFilesTotal        int `json:"resource_files_total,omitempty"` // every file defining a resource or data source
+	// layout migration (azurerm v5.10.0+): a resource leaves the flat service package, where it is one file, for a
+	// package of its own (internal/services/<svc>/resources/<name>/), where it is resource.go plus r_*.go. Every
+	// resource_files counter above counts such a resource once, so they stay comparable across the move
+	ResourceFilesFoldered int `json:"resource_files_foldered,omitempty"` // of ResourceFilesTotal, those in a per-resource package
+	ResourcePackages      int `json:"resource_packages,omitempty"`       // per-resource (and per-action) package directories
+	ServicesFullyFoldered int `json:"services_fully_foldered,omitempty"` // services with no flat resource or data source left
 	// lint and tech-debt markers in non-vendor go files
 	NolintDirectives int `json:"nolint_directives,omitempty"`
 	Todos            int `json:"todos,omitempty"` // TODO / FIXME mentions
