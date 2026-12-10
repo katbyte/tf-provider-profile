@@ -13,6 +13,15 @@ on:
     # friday after the usual thursday provider release: 07:00 pacific in summer, 06:00 in winter. github routinely
     # delivers scheduled runs hours late, so the hour is deliberately not pinned any tighter than this
     - cron: '0 14 * * 5'
+  # data profiled on another machine, or a change to how the report is derived or drawn, has to reach the site without
+  # waiting for friday: until this was here the site kept showing the last scheduled run's numbers. the data commit this
+  # workflow makes itself is pushed with the workflow token, which does not start another run
+  push:
+    branches: [main]
+    paths:
+      - 'data/**'
+      - 'lib/report/**'
+      - '.tfpp.yml'
   workflow_dispatch:
     inputs:
       provider:

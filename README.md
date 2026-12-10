@@ -102,8 +102,8 @@ Both download the pinned terraform into `.cache/tools`, use the pinned golangci-
 without a custom linter, keep macOS awake with `caffeinate`, and log to `.cache/full.log` / `.cache/update.log`.
 `ARGS` passes extra flags, e.g. `make full ARGS="-p azuread"` or `make update ARGS="--since 2026-01-01"`. Go
 toolchains for each release's `.go-version` are fetched automatically. Export a `GITHUB_TOKEN` (`gh auth token`)
-to avoid the unauthenticated releases API rate limit. When it finishes, commit `data/` and push; the next Pages
-run picks the new data up.
+to avoid the unauthenticated releases API rate limit. When it finishes, commit `data/` and push; the push starts
+a Pages run that publishes the new data.
 
 For a rough budget on an M1 Ultra: download, binary, startup, schema and source take a few seconds per release;
 a clean build and a cold lint of azurerm take several minutes each, so a full run over ~100 releases is an
@@ -112,13 +112,14 @@ overnight job. The run is resumable: rerunning `make update` continues with what
 
 ## Hosting on GitHub Pages
 
-`.github/workflows/pages.yaml` profiles new releases every Friday (or on demand) and publishes the report with
-GitHub Pages. Results and the rendered site live on the `gh-pages` branch (`<provider>/results/*.json`,
-`<provider>/index.html`, a landing page at `/`), so each run only profiles releases without results and only
-downloads those releases' zips - the binaries never enter the repository. Enable Pages with "Source: GitHub
-Actions" and the site appears at `https://<owner>.github.io/<repo>/`. Absolute timings from shared runners are
-noisier than local ones; the trends still hold. `--results-dir` is what makes this work and can be used locally
-too.
+`.github/workflows/pages.yaml` profiles new releases every Friday, on demand, and whenever `data/` or the report
+code is pushed to `main`, then publishes the report with GitHub Pages. The results live in `data/<provider>/*.json`
+on the default branch, so each run only profiles releases without results, downloads only those releases' zips
+(the binaries never enter the repository), commits the new json back and deploys the rendered `reports/`. Enable
+Pages with "Source: GitHub Actions" and the site appears at `https://<owner>.github.io/<repo>/`. The workflow only
+runs the cheap stages (download, binary, startup, schema, source); build, test, lint and pr-check numbers exist for
+a release once it has been profiled locally and pushed. Absolute timings from shared runners are noisier than local
+ones; the trends still hold.
 
 ## Cache layout
 
