@@ -10,8 +10,8 @@
       "os": "darwin/arm64"
     },
     "build": {
-      "ran_at": "2026-09-11T23:54:47.251111Z",
-      "duration_s": 88.932208375,
+      "ran_at": "2026-12-08T00:07:02.365908Z",
+      "duration_s": 121.17969075,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -31,8 +31,8 @@
       "os": "darwin/arm64"
     },
     "source": {
-      "ran_at": "2026-09-29T04:38:55.466867Z",
-      "duration_s": 11.460951333,
+      "ran_at": "2026-12-08T13:02:56.433991Z",
+      "duration_s": 7.300042667,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -45,8 +45,8 @@
       "os": "darwin/arm64"
     },
     "test": {
-      "ran_at": "2026-09-13T05:34:39.988882Z",
-      "duration_s": 441.266370833,
+      "ran_at": "2026-12-08T00:09:03.547688Z",
+      "duration_s": 438.444134709,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -1215,10 +1215,10 @@
     "total_files": 40852,
     "tree_bytes": 194873732,
     "services": 129,
-    "typed_resources": 344,
-    "typed_data_sources": 81,
-    "untyped_resources": 721,
-    "untyped_data_sources": 266,
+    "typed_resources": 355,
+    "typed_data_sources": 93,
+    "untyped_resources": 714,
+    "untyped_data_sources": 272,
     "test_funcs": 10243,
     "acc_test_funcs": 8469,
     "files_importing_legacy_sdk": 162,
@@ -1227,14 +1227,14 @@
     "files_importing_autorest": 59,
     "files_importing_go_azure_sdk": 1625,
     "resource_files_legacy_sdk": 153,
-    "resource_files_go_azure_sdk": 1066,
-    "resource_files_both_sdk": 120,
+    "resource_files_go_azure_sdk": 1094,
+    "resource_files_both_sdk": 121,
     "resource_files_no_sdk": 66,
     "sdk_by_kind": {
       "data_source": {
         "both": 8,
         "giovanni": 6,
-        "go_azure_sdk": 267,
+        "go_azure_sdk": 285,
         "kermit": 6,
         "none": 53,
         "track1": 7
@@ -1243,9 +1243,9 @@
         "none": 2
       },
       "resource": {
-        "both": 112,
+        "both": 113,
         "giovanni": 8,
-        "go_azure_sdk": 802,
+        "go_azure_sdk": 809,
         "kermit": 53,
         "none": 13,
         "track1": 73
@@ -1253,20 +1253,20 @@
     },
     "sdk_usage": {
       "giovanni": 24,
-      "go_azure_sdk": 1186,
-      "kermit": 147,
+      "go_azure_sdk": 1215,
+      "kermit": 148,
       "track1": 102
     },
     "identity_resource_files": 0,
     "deprecated_resource_files": 17,
-    "resource_files_without_tests": 25,
-    "resource_files_total": 1405,
+    "resource_files_without_tests": 21,
+    "resource_files_total": 1434,
     "nolint_directives": 382,
     "todos": 625,
-    "services_with_resources": 128,
-    "services_fully_typed": 35,
-    "services_fully_go_azure_sdk": 101,
-    "services_fully_untyped": 41,
+    "services_with_resources": 129,
+    "services_fully_typed": 36,
+    "services_fully_go_azure_sdk": 102,
+    "services_fully_untyped": 39,
     "services_using_framework": 1,
     "services_using_kermit": 14,
     "services_using_giovanni": 4,
@@ -1301,21 +1301,33 @@
   },
   "build": {
     "go_toolchain": "go1.22.7 darwin/arm64",
-    "clean_build_s": 59.695126625,
-    "warm_build_s": 15.695104625,
-    "stripped_build_s": 11.9136685,
+    "clean_build_s": 60.132226,
+    "warm_build_s": 15.666367167,
+    "stripped_build_s": 11.983870333,
     "local_binary_bytes": 340785906,
-    "stripped_binary_bytes": 229893330
+    "stripped_binary_bytes": 229893330,
+    "clean_cpu_s": 774.366179,
+    "clean_max_rss_bytes": 4871749632,
+    "link_max_rss_bytes": 4837212160,
+    "gocache_bytes": 5552646353,
+    "tmp_peak_bytes": 5884957028,
+    "incremental_build_s": 17.719393791999998,
+    "incremental_compile_s": 8.432825375,
+    "incremental_file": "internal/services/network/application_gateway_resource.go"
   },
   "test": {
     "tool": "make test",
-    "duration_s": 439.165719208,
+    "duration_s": 436.564916083,
     "exit_code": 2,
     "packages": 302,
     "failures": 1,
     "failed_packages": [
       "github.com/hashicorp/terraform-provider-azurerm/internal/services/keyvault"
-    ]
+    ],
+    "cpu_s": 2608.070043,
+    "max_rss_bytes": 3687907328,
+    "gocache_bytes": 10271350717,
+    "tmp_peak_bytes": 6466186464
   },
   "prcheck": {
     "target": "pr-check",

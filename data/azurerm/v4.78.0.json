@@ -10,8 +10,8 @@
       "os": "darwin/arm64"
     },
     "build": {
-      "ran_at": "2026-09-12T01:06:16.350789Z",
-      "duration_s": 87.857000917,
+      "ran_at": "2026-12-08T10:49:07.142292Z",
+      "duration_s": 118.501945625,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -31,8 +31,8 @@
       "os": "darwin/arm64"
     },
     "source": {
-      "ran_at": "2026-09-29T04:49:55.867338Z",
-      "duration_s": 8.819662833,
+      "ran_at": "2026-12-08T13:11:57.950132Z",
+      "duration_s": 7.963667583,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -45,8 +45,8 @@
       "os": "darwin/arm64"
     },
     "test": {
-      "ran_at": "2026-09-13T04:04:32.418338Z",
-      "duration_s": 430.801903833,
+      "ran_at": "2026-12-08T10:51:05.645396Z",
+      "duration_s": 418.37331675,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -1259,10 +1259,10 @@
     "total_files": 45739,
     "tree_bytes": 208404695,
     "services": 130,
-    "typed_resources": 414,
-    "typed_data_sources": 109,
-    "untyped_resources": 718,
-    "untyped_data_sources": 264,
+    "typed_resources": 421,
+    "typed_data_sources": 126,
+    "untyped_resources": 710,
+    "untyped_data_sources": 270,
     "test_funcs": 11146,
     "acc_test_funcs": 9378,
     "files_importing_legacy_sdk": 112,
@@ -1271,8 +1271,8 @@
     "files_importing_autorest": 54,
     "files_importing_go_azure_sdk": 1896,
     "resource_files_legacy_sdk": 116,
-    "resource_files_go_azure_sdk": 1221,
-    "resource_files_both_sdk": 110,
+    "resource_files_go_azure_sdk": 1250,
+    "resource_files_both_sdk": 111,
     "resource_files_no_sdk": 50,
     "sdk_by_kind": {
       "action": {
@@ -1281,7 +1281,7 @@
       "data_source": {
         "both": 11,
         "giovanni": 3,
-        "go_azure_sdk": 303,
+        "go_azure_sdk": 326,
         "kermit": 6,
         "none": 46,
         "track1": 4
@@ -1294,9 +1294,9 @@
         "none": 2
       },
       "resource": {
-        "both": 99,
+        "both": 100,
         "giovanni": 5,
-        "go_azure_sdk": 921,
+        "go_azure_sdk": 924,
         "kermit": 49,
         "none": 4,
         "track1": 49
@@ -1304,20 +1304,20 @@
     },
     "sdk_usage": {
       "giovanni": 24,
-      "go_azure_sdk": 1331,
-      "kermit": 136,
+      "go_azure_sdk": 1361,
+      "kermit": 137,
       "track1": 66
     },
     "identity_resource_files": 145,
     "deprecated_resource_files": 57,
-    "resource_files_without_tests": 32,
-    "resource_files_total": 1497,
+    "resource_files_without_tests": 29,
+    "resource_files_total": 1527,
     "nolint_directives": 310,
     "todos": 620,
     "services_with_resources": 130,
     "services_fully_typed": 38,
     "services_fully_go_azure_sdk": 108,
-    "services_fully_untyped": 37,
+    "services_fully_untyped": 35,
     "services_fully_identity": 8,
     "services_fully_list": 2,
     "services_using_framework": 22,
@@ -1354,17 +1354,29 @@
   },
   "build": {
     "go_toolchain": "go1.26.4 darwin/arm64",
-    "clean_build_s": 61.183174667,
-    "warm_build_s": 13.671084708,
-    "stripped_build_s": 11.1451925,
+    "clean_build_s": 61.168260083,
+    "warm_build_s": 13.825917875,
+    "stripped_build_s": 11.092993833,
     "local_binary_bytes": 345736786,
-    "stripped_binary_bytes": 228620818
+    "stripped_binary_bytes": 228620818,
+    "clean_cpu_s": 848.550474,
+    "clean_max_rss_bytes": 5373575168,
+    "link_max_rss_bytes": 5329420288,
+    "gocache_bytes": 6543744717,
+    "tmp_peak_bytes": 6879745347,
+    "incremental_build_s": 16.094984291,
+    "incremental_compile_s": 8.115692208,
+    "incremental_file": "internal/services/network/application_gateway_resource.go"
   },
   "test": {
     "tool": "make test",
-    "duration_s": 427.601660875,
+    "duration_s": 416.202657583,
     "exit_code": 0,
-    "packages": 310
+    "packages": 310,
+    "cpu_s": 2513.714725,
+    "max_rss_bytes": 4018503680,
+    "gocache_bytes": 11648924131,
+    "tmp_peak_bytes": 8516357054
   },
   "prcheck": {
     "target": "pr-check",

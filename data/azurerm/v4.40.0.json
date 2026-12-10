@@ -10,8 +10,8 @@
       "os": "darwin/arm64"
     },
     "build": {
-      "ran_at": "2026-09-12T00:24:02.291907Z",
-      "duration_s": 82.565786541,
+      "ran_at": "2026-12-08T04:41:54.353102Z",
+      "duration_s": 115.109166083,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -31,8 +31,8 @@
       "os": "darwin/arm64"
     },
     "source": {
-      "ran_at": "2026-09-29T04:44:06.180414Z",
-      "duration_s": 8.16017025,
+      "ran_at": "2026-12-08T13:06:40.623066Z",
+      "duration_s": 7.623690375,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -45,8 +45,8 @@
       "os": "darwin/arm64"
     },
     "test": {
-      "ran_at": "2026-09-12T23:09:34.336551Z",
-      "duration_s": 445.3471985,
+      "ran_at": "2026-12-08T04:43:49.462384Z",
+      "duration_s": 444.216797667,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -1222,10 +1222,10 @@
     "total_files": 43421,
     "tree_bytes": 203485016,
     "services": 131,
-    "typed_resources": 390,
-    "typed_data_sources": 106,
-    "untyped_resources": 719,
-    "untyped_data_sources": 265,
+    "typed_resources": 399,
+    "typed_data_sources": 119,
+    "untyped_resources": 711,
+    "untyped_data_sources": 271,
     "test_funcs": 10710,
     "acc_test_funcs": 8915,
     "files_importing_legacy_sdk": 141,
@@ -1234,14 +1234,14 @@
     "files_importing_autorest": 56,
     "files_importing_go_azure_sdk": 1728,
     "resource_files_legacy_sdk": 145,
-    "resource_files_go_azure_sdk": 1154,
-    "resource_files_both_sdk": 110,
+    "resource_files_go_azure_sdk": 1181,
+    "resource_files_both_sdk": 111,
     "resource_files_no_sdk": 63,
     "sdk_by_kind": {
       "data_source": {
         "both": 8,
         "giovanni": 6,
-        "go_azure_sdk": 294,
+        "go_azure_sdk": 313,
         "kermit": 6,
         "none": 51,
         "track1": 6
@@ -1250,9 +1250,9 @@
         "none": 2
       },
       "resource": {
-        "both": 102,
+        "both": 103,
         "giovanni": 8,
-        "go_azure_sdk": 863,
+        "go_azure_sdk": 868,
         "kermit": 52,
         "none": 12,
         "track1": 67
@@ -1260,20 +1260,20 @@
     },
     "sdk_usage": {
       "giovanni": 24,
-      "go_azure_sdk": 1264,
-      "kermit": 141,
+      "go_azure_sdk": 1292,
+      "kermit": 142,
       "track1": 90
     },
     "identity_resource_files": 56,
     "deprecated_resource_files": 52,
-    "resource_files_without_tests": 21,
-    "resource_files_total": 1472,
+    "resource_files_without_tests": 17,
+    "resource_files_total": 1500,
     "nolint_directives": 344,
     "todos": 579,
     "services_with_resources": 131,
     "services_fully_typed": 38,
     "services_fully_go_azure_sdk": 106,
-    "services_fully_untyped": 38,
+    "services_fully_untyped": 36,
     "services_using_framework": 1,
     "services_using_kermit": 14,
     "services_using_giovanni": 4,
@@ -1307,17 +1307,29 @@
   },
   "build": {
     "go_toolchain": "go1.24.5 darwin/arm64",
-    "clean_build_s": 55.798328,
-    "warm_build_s": 13.195381792,
-    "stripped_build_s": 11.531294792,
+    "clean_build_s": 62.780620583,
+    "warm_build_s": 13.520912959,
+    "stripped_build_s": 9.765072833,
     "local_binary_bytes": 331552626,
-    "stripped_binary_bytes": 222982274
+    "stripped_binary_bytes": 222982274,
+    "clean_cpu_s": 781.259741,
+    "clean_max_rss_bytes": 5042012160,
+    "link_max_rss_bytes": 5063245824,
+    "gocache_bytes": 5707055852,
+    "tmp_peak_bytes": 6026916522,
+    "incremental_build_s": 14.762026375,
+    "incremental_compile_s": 6.9440895000000005,
+    "incremental_file": "internal/services/network/application_gateway_resource.go"
   },
   "test": {
     "tool": "make test",
-    "duration_s": 442.496317958,
+    "duration_s": 442.03121675,
     "exit_code": 0,
-    "packages": 307
+    "packages": 307,
+    "cpu_s": 2520.393914,
+    "max_rss_bytes": 3801694208,
+    "gocache_bytes": 10541422037,
+    "tmp_peak_bytes": 6493839223
   },
   "prcheck": {
     "target": "pr-check",

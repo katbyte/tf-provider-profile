@@ -10,8 +10,8 @@
       "os": "darwin/arm64"
     },
     "build": {
-      "ran_at": "2026-09-23T22:47:58.049377Z",
-      "duration_s": 83.868688458,
+      "ran_at": "2026-12-08T12:26:15.844248Z",
+      "duration_s": 115.09104275,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -38,8 +38,8 @@
       "os": "darwin/arm64"
     },
     "source": {
-      "ran_at": "2026-09-29T04:51:35.460564Z",
-      "duration_s": 8.773701375,
+      "ran_at": "2026-12-08T13:13:26.845771Z",
+      "duration_s": 7.780486125,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -52,8 +52,8 @@
       "os": "darwin/arm64"
     },
     "test": {
-      "ran_at": "2026-09-23T22:49:21.919605Z",
-      "duration_s": 412.794734958,
+      "ran_at": "2026-12-08T12:28:10.916221Z",
+      "duration_s": 394.173899959,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -1250,10 +1250,10 @@
     "total_files": 45422,
     "tree_bytes": 192500471,
     "services": 128,
-    "typed_resources": 421,
-    "typed_data_sources": 114,
-    "untyped_resources": 685,
-    "untyped_data_sources": 258,
+    "typed_resources": 428,
+    "typed_data_sources": 131,
+    "untyped_resources": 678,
+    "untyped_data_sources": 264,
     "test_funcs": 10461,
     "acc_test_funcs": 9241,
     "files_importing_legacy_sdk": 79,
@@ -1262,7 +1262,7 @@
     "files_importing_autorest": 43,
     "files_importing_go_azure_sdk": 2017,
     "resource_files_legacy_sdk": 67,
-    "resource_files_go_azure_sdk": 1247,
+    "resource_files_go_azure_sdk": 1277,
     "resource_files_both_sdk": 117,
     "resource_files_no_sdk": 40,
     "sdk_by_kind": {
@@ -1272,7 +1272,7 @@
       "data_source": {
         "both": 9,
         "giovanni": 3,
-        "go_azure_sdk": 315,
+        "go_azure_sdk": 338,
         "kermit": 6,
         "none": 36,
         "track1": 3
@@ -1287,7 +1287,7 @@
       "resource": {
         "both": 108,
         "giovanni": 5,
-        "go_azure_sdk": 935,
+        "go_azure_sdk": 939,
         "kermit": 33,
         "none": 4,
         "track1": 17
@@ -1295,21 +1295,21 @@
     },
     "sdk_usage": {
       "giovanni": 23,
-      "go_azure_sdk": 1364,
+      "go_azure_sdk": 1394,
       "kermit": 115,
       "track1": 46
     },
     "identity_resource_files": 178,
     "preflight_resource_files": 6,
     "deprecated_resource_files": 20,
-    "resource_files_without_tests": 15,
-    "resource_files_total": 1471,
+    "resource_files_without_tests": 12,
+    "resource_files_total": 1501,
     "nolint_directives": 259,
     "todos": 528,
     "services_with_resources": 128,
     "services_fully_typed": 38,
     "services_fully_go_azure_sdk": 109,
-    "services_fully_untyped": 35,
+    "services_fully_untyped": 33,
     "services_fully_identity": 12,
     "services_fully_list": 7,
     "services_using_framework": 37,
@@ -1346,17 +1346,29 @@
   },
   "build": {
     "go_toolchain": "go1.26.6 darwin/arm64",
-    "clean_build_s": 58.768383416,
-    "warm_build_s": 13.504384542,
-    "stripped_build_s": 11.040742875,
+    "clean_build_s": 59.744506875,
+    "warm_build_s": 13.306659333,
+    "stripped_build_s": 10.832129792,
     "local_binary_bytes": 323165714,
-    "stripped_binary_bytes": 213216146
+    "stripped_binary_bytes": 213216146,
+    "clean_cpu_s": 800.64574,
+    "clean_max_rss_bytes": 5103452160,
+    "link_max_rss_bytes": 5014421504,
+    "gocache_bytes": 6143026645,
+    "tmp_peak_bytes": 6409169438,
+    "incremental_build_s": 15.458197333,
+    "incremental_compile_s": 7.786334125,
+    "incremental_file": "internal/services/network/application_gateway_resource.go"
   },
   "test": {
     "tool": "make test",
-    "duration_s": 410.883959584,
+    "duration_s": 392.070341,
     "exit_code": 0,
-    "packages": 299
+    "packages": 299,
+    "cpu_s": 2410.538399,
+    "max_rss_bytes": 3858857984,
+    "gocache_bytes": 11074268075,
+    "tmp_peak_bytes": 8018350260
   },
   "prcheck": {
     "target": "pr-check",
