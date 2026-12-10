@@ -639,7 +639,7 @@ func fixedDefs() []def {
 			return 0, false
 		}},
 		{"source.deprecated_resource_files", "Deprecated resources", "files", "resources", "resource and data source files carrying a resource-level deprecation", sourceInt(func(x *results.SourceResult) int { return x.DeprecatedResourceFiles }, debtKnown)},
-		{"source.resource_files_without_tests", "Resources without a test file", "files", "resources", "resource and data source files with no sibling _test.go", sourceInt(func(x *results.SourceResult) int { return x.ResourceFilesWithoutTests }, debtKnown)},
+		{"source.resource_files_without_tests", "Resources without a test file", "files", "resources", "resources and data sources with no test file: neither the sibling _test.go, nor one named after the resource, nor (in the per-resource folder layout) one consolidated into another resource's folder of the same service", sourceInt(func(x *results.SourceResult) int { return x.ResourceFilesWithoutTests }, debtKnown)},
 		{"source.resource_files_total", "Resource files", "files", "resources", "files defining a resource or data source", sourceInt(func(x *results.SourceResult) int { return x.ResourceFilesTotal }, debtKnown)},
 		// the layout migration azurerm started in v5.10.0: every resource leaves the flat service package for a
 		// package of its own. it multiplies files and packages without changing what the provider does, so it gets
@@ -697,13 +697,13 @@ func fixedDefs() []def {
 			return 0, false
 		}},
 
-		{"source.typed_resources", "Typed resources", "resources", "resources", "files declaring sdk.Resource*", func(r *results.Result) (float64, bool) {
+		{"source.typed_resources", "Typed resources", "resources", "resources", "resources built on the typed sdk: the sdk.Resource* assertion, or the ResourceType() and Create() methods where it was never declared", func(r *results.Result) (float64, bool) {
 			if x := so(r); x != nil {
 				return f(x.TypedResources)
 			}
 			return 0, false
 		}},
-		{"source.untyped_resources", "Untyped resources", "resources", "resources", "func resource*() *pluginsdk.Resource", func(r *results.Result) (float64, bool) {
+		{"source.untyped_resources", "Untyped resources", "resources", "resources", "resources declared as a constructor returning *pluginsdk.Resource: foo_resource.go in the flat layout, RegisterResource() in a per-resource package", func(r *results.Result) (float64, bool) {
 			if x := so(r); x != nil {
 				return f(x.UntypedResources)
 			}

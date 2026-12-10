@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -136,6 +137,10 @@ func (r *Runner) buildStage(ctx context.Context, res *results.Result) (string, e
 		humanBytes(br.GoCacheBytes), humanBytes(br.TmpPeakBytes), humanBytes(br.LocalBinaryBytes), humanBytes(br.StrippedBinaryBytes), br.GoToolchain), nil
 }
 
+// what marks a flat-layout file as a candidate for the incremental rebuild probe, besides the typed assertion. Looser
+// than the source stage's own detection on purpose: it only has to pick the same file release after release
+var reProbeUntyped = regexp.MustCompile(`(?m)^func (resource[A-Za-z0-9]*|[a-z][A-Za-z0-9]*Resource)\(\) \*(pluginsdk|schema)\.Resource \{`)
+
 // incrementalProbe picks the file the incremental rebuild edits: the first resource, by path, of the service with the
 // most non-test go code. That is the most expensive single-resource edit a flat layout has, and the same service's
 // resource once it has moved to a package of its own. Empty when the tree has no service packages with resources.
@@ -162,7 +167,7 @@ func incrementalProbe(src string) string {
 		svc := parts[2]
 		size[svc] += int64(len(b))
 		_, foldered := folderedUnit(rel)
-		if (foldered && parts[len(parts)-1] == "resource.go") || (!foldered && len(parts) == 4 && (reUntypedResource.Match(b) || reTypedResource.Match(b))) {
+		if (foldered && parts[len(parts)-1] == "resource.go") || (!foldered && len(parts) == 4 && (reProbeUntyped.Match(b) || reTypedResource.Match(b))) {
 			resources[svc] = append(resources[svc], rel)
 		}
 		return nil

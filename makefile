@@ -99,6 +99,11 @@ fmt: $(GOFUMPT) $(GOLANGCI_LINT) ## Fix Go formatting (gofmt, gofumpt, goimports
 	$(GOLANGCI_LINT) fmt -E goimports ./...
 
 ##@ Linting & Dependencies
+# the linters type-check against the standard library of whichever go runs them, and a golangci-lint built for the
+# pinned go cannot read the export data of a newer host go ("export data version 5 is greater than maximum supported
+# version 4" on every import), so lint runs use the toolchain .go-version pins, the same one CI installs
+lint lint-fix: export GOTOOLCHAIN := go$(shell cat .go-version)
+
 lint: $(GOLANGCI_LINT_MODULES) ## Check source code with the golangci linters (incl. azproviderlint)
 	@echo "==> Checking source code against linters..."
 	$(GOLANGCI_LINT_MODULES) run ./...

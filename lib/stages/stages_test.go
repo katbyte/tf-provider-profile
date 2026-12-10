@@ -88,23 +88,42 @@ func TestCountLines(t *testing.T) {
 func TestWalkTreeLayouts(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
+	const pkgThing = "package thing\n"
+	typed := "\n\nfunc (r TypedThingResource) ResourceType() string {\n\treturn \"x\"\n}\n\nfunc (r TypedThingResource) Create() sdk.ResourceFunc {\n\treturn sdk.ResourceFunc{}\n}\n\nfunc (r TypedThingResource) Read() sdk.ResourceFunc {\n\treturn sdk.ResourceFunc{}\n}\n"
 	files := map[string]string{
-		// flat: an untyped resource on kermit, a typed data source, a test for the resource only
-		"internal/services/flat/thing_resource.go":      "package flat\n\nimport \"github.com/jackofallops/kermit/sdk/x\"\n\nfunc resourceThing() *pluginsdk.Resource {\n",
+		// flat: an untyped resource on kermit beside a nested-block helper, with a test
+		"internal/services/flat/thing_resource.go":      "package flat\n\nimport \"github.com/jackofallops/kermit/sdk/x\"\n\nfunc resourceThing() *pluginsdk.Resource {\n}\n\nfunc thingBlockResource() *pluginsdk.Resource {\n",
 		"internal/services/flat/thing_resource_test.go": "package flat\n",
-		"internal/services/flat/thing_data_source.go":   "package flat\n\nvar _ sdk.DataSource = ThingDataSource{}\n",
+		// a typed data source with the assertion and no test
+		"internal/services/flat/thing_data_source.go": "package flat\n\nvar _ sdk.DataSource = ThingDataSource{}\n",
+		// a typed resource that never declared the assertion, with a helper that is not a resource of its own and a test
+		// named after the resource alone
+		"internal/services/flat/typedthing_resource.go": "package flat" + typed + "\nfunc typedThingBlockResource() *pluginsdk.Resource {\n",
+		"internal/services/flat/typedthing_test.go":     "package flat\n",
+		// an untyped data source whose constructor follows no naming convention: the file name decides
+		"internal/services/flat/exported_data_source.go": "package flat\n\nfunc ExportedThing() *pluginsdk.Resource {\n",
+		// a state migration in a sub-package is not a resource whatever its file is called
+		"internal/services/flat/migration/thing_resource.go": "package migration\n\nfunc ResourceThingV0() *pluginsdk.Resource {\n",
+
 		// foldered: an untyped resource whose sdk import and preflight wiring sit in r_create.go and whose r_read.go
-		// holds a nested-block helper that is not a resource, a typed resource, an untyped data source and a list
+		// holds a nested-block helper that is not a resource, an untyped data source without a test, and a list
 		"internal/services/moved/resources/thing/resource.go":      "package thing\n\nfunc RegisterResource() *pluginsdk.Resource {\n\treturn &pluginsdk.Resource{\n\t\tIdentity: &schema.ResourceIdentity{},\n",
 		"internal/services/moved/resources/thing/r_create.go":      "package thing\n\nimport (\n\t\"github.com/hashicorp/go-azure-sdk/resource-manager/x/2025-01-01/things\"\n\t\"github.com/hashicorp/terraform-provider-azurerm/internal/preflight\"\n)\n",
 		"internal/services/moved/resources/thing/r_read.go":        "package thing\n\nfunc resourceThingDiskSchema() *pluginsdk.Resource {\n",
-		"internal/services/moved/resources/thing/resource_test.go": "package thing\n",
+		"internal/services/moved/resources/thing/resource_test.go": pkgThing,
 		"internal/services/moved/resources/thing/data_source.go":   "package thing\n\nfunc RegisterDataSource() *pluginsdk.Resource {\n",
 		"internal/services/moved/resources/thing/list.go":          "package thing\n\nvar _ sdk.FrameworkListWrappedResource = &ListResource{}\n",
-		"internal/services/moved/resources/other/resource.go":      "package other\n\nvar _ sdk.ResourceWithUpdate = Resource{}\n",
-		"internal/services/moved/resources/other/r_models.go":      "package other\n",
-		"internal/services/moved/actions/poke/action.go":           "package poke\n\nvar _ sdk.Action = Action{}\n",
-		"internal/services/moved/registration.go":                  "package moved\n",
+		// a typed resource and a child resource whose tests were consolidated into the parent's folder, the first under
+		// its own name and the second under its name less the folder's; the child's data source has none there
+		"internal/services/moved/resources/other/resource.go":            "package other\n\nvar _ sdk.ResourceWithUpdate = Resource{}\n",
+		"internal/services/moved/resources/other/r_models.go":            "package other\n",
+		"internal/services/moved/resources/thing/other_test.go":          pkgThing,
+		"internal/services/moved/resources/thing_child/resource.go":      "package thing_child\n\nfunc RegisterResource() *pluginsdk.Resource {\n",
+		"internal/services/moved/resources/thing_child/data_source.go":   "package thing_child\n\nfunc RegisterDataSource() *pluginsdk.Resource {\n",
+		"internal/services/moved/resources/thing/child_test.go":          pkgThing,
+		"internal/services/moved/resources/thing/child_list_gen_test.go": pkgThing,
+		"internal/services/moved/actions/poke/action.go":                 "package poke\n\nvar _ sdk.Action = Action{}\n",
+		"internal/services/moved/registration.go":                        "package moved\n",
 	}
 	for name, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(name))
@@ -130,12 +149,12 @@ func TestWalkTreeLayouts(t *testing.T) {
 		"services": sr.ServicesWithResources, "files_importing_go_azure_sdk": sr.FilesImportingGoAzureSDK,
 	}
 	want := map[string]int{
-		"typed_resources": 1, "untyped_resources": 2,
-		"typed_data_sources": 1, "untyped_data_sources": 1,
-		"resource_files_total": 5, "resource_files_foldered": 3,
-		"resource_packages": 3, "services_fully_foldered": 1,
-		"without_tests": 3, "identity": 1, "preflight": 1,
-		"go_azure_sdk": 1, "legacy_sdk": 1, "no_sdk": 3,
+		"typed_resources": 2, "untyped_resources": 3,
+		"typed_data_sources": 1, "untyped_data_sources": 3,
+		"resource_files_total": 9, "resource_files_foldered": 5,
+		"resource_packages": 4, "services_fully_foldered": 1,
+		"without_tests": 4, "identity": 1, "preflight": 1,
+		"go_azure_sdk": 1, "legacy_sdk": 1, "no_sdk": 7,
 		"lists": 1, "actions": 1,
 		"services": 2, "files_importing_go_azure_sdk": 1,
 	}

@@ -20,10 +20,22 @@ import (
 var (
 	reTypedResource   = typedAssertion("Resource")
 	reTypedDataSource = typedAssertion("DataSource")
-	// azurerm names untyped constructors resourceFoo()/dataSourceFoo(), azuread fooResource()/fooDataSource(); the
-	// lowercase first letter keeps exported state-migration helpers (ResourceFooV0) out
-	reUntypedResource = regexp.MustCompile(`(?m)^func (resource[A-Za-z0-9]*|[a-z][A-Za-z0-9]*Resource)\(\) \*(pluginsdk|schema)\.Resource \{`)
-	reUntypedDataSrc  = regexp.MustCompile(`(?m)^func (dataSource[A-Za-z0-9]*|[a-z][A-Za-z0-9]*DataSource)\(\) \*(pluginsdk|schema)\.Resource \{`)
+	// an untyped resource or data source is a constructor returning the plugin-sdk resource. In the flat layout the
+	// file name says which of the two it is (foo_resource.go, foo_data_source.go), whatever the constructor is called:
+	// names are no guide, resourceArmConsumptionBudgetSubscriptionDataSource() is a data source and
+	// resourceLogAnalyticsDataSourceWindowsEvent() a resource. Only files outside that convention fall back to the
+	// name: azurerm's resourceFoo()/dataSourceFoo() and azuread's fooResource()/fooDataSource(), where the lowercase
+	// first letter keeps exported state-migration helpers (ResourceFooV0) out
+	reConstructor    = regexp.MustCompile(`(?m)^func ([A-Za-z0-9_]+)\(\) \*(pluginsdk|schema)\.Resource \{`)
+	reResourceName   = regexp.MustCompile(`^(resource[A-Za-z0-9]*|[a-z][A-Za-z0-9]*Resource)$`)
+	reDataSourceName = regexp.MustCompile(`^(dataSource[A-Za-z0-9]*|[a-z][A-Za-z0-9]*DataSource)$`)
+	// a typed resource or data source does not have to carry the interface assertion, and around thirty never did:
+	// what it cannot do without is the methods, ResourceType() on both and Create() on a resource only
+	reTypedMarker = regexp.MustCompile(`(?m)^func \([^)]*\) ResourceType\(\) string \{`)
+	reTypedCreate = regexp.MustCompile(`(?m)^func \([^)]*\) Create\(\) sdk\.ResourceFunc \{`)
+	reTypedRead   = regexp.MustCompile(`(?m)^func \([^)]*\) Read\(\) sdk\.ResourceFunc \{`)
+	// test files that belong to the folder they sit in, as opposed to a test consolidated there from another resource
+	reFolderTest = regexp.MustCompile(`^(resource|data_source|list|ephemeral|action|test_helpers)_`)
 	// the per-resource folder layout (azurerm v5.10.0+) gives every untyped resource the same constructor name in a
 	// package of its own; the looser patterns above would also pick up the nested-block helpers living beside it
 	reFolderedResource = regexp.MustCompile(`(?m)^func RegisterResource\(\) \*(pluginsdk|schema)\.Resource \{`)
@@ -51,6 +63,9 @@ var (
 	reChangelogHead = regexp.MustCompile(`^## v?(\S+)`)
 	reChangelogSect = regexp.MustCompile(`^([A-Z][A-Z /&]+):\s*$`)
 )
+
+// the directory under a service package that holds one package per resource in the per-resource folder layout
+const layoutResourcesDir = "resources"
 
 // sdk family ids: the per-file class picks exactly one of these, while sdk_usage tallies each family a file imports
 const (
@@ -213,14 +228,17 @@ func countDocs(src string, sr *results.SourceResult) {
 // its own, where the registration, the sdk imports and the preflight wiring each sit in a different file, so the files
 // are merged into one unit before anything is classified.
 type serviceUnit struct {
-	path     string // the file standing for the unit, which a sibling _test.go is looked up from
+	path     string // the file standing for the unit
 	svc      string // the directory right under internal/services (or internal/service)
 	foldered bool
+	direct   bool // a file of the service package itself rather than of a sub-package (migration, client, helpers)
 
 	typedRes, typedDS, list, action, ephemeral bool
 	untypedRes, untypedDS                      int
-	track1, kermit, giovanni, modern           bool
-	identity, preflight, deprecated            bool
+	// what typedRes and typedDS are resolved from once every file of the unit has been read
+	assertRes, assertDS, typedMarker, typedCreate, typedRead bool
+	track1, kermit, giovanni, modern                         bool
+	identity, preflight, deprecated                          bool
 }
 
 // folderedUnit maps a service file to the file standing for its unit, and reports whether it sits in the per-resource
@@ -229,7 +247,7 @@ type serviceUnit struct {
 // list.go, ephemeral.go, helpers) is a unit by itself, the same as every file of the flat layout.
 func folderedUnit(rel string) (string, bool) {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	if len(parts) != 6 || (parts[3] != "resources" && parts[3] != "actions") {
+	if len(parts) != 6 || (parts[3] != layoutResourcesDir && parts[3] != "actions") {
 		return rel, false
 	}
 	switch {
@@ -246,11 +264,15 @@ func (u *serviceUnit) add(b []byte) {
 		u.untypedRes += len(reFolderedResource.FindAllIndex(b, -1))
 		u.untypedDS += len(reFolderedDataSrc.FindAllIndex(b, -1))
 	} else {
-		u.untypedRes += len(reUntypedResource.FindAllIndex(b, -1))
-		u.untypedDS += len(reUntypedDataSrc.FindAllIndex(b, -1))
+		// one per file at most: the nested-block helpers beside a constructor return the same type
+		res, ds := untypedKinds(filepath.Base(u.path), u.direct, b)
+		u.untypedRes, u.untypedDS = max(u.untypedRes, res), max(u.untypedDS, ds)
 	}
-	u.typedRes = u.typedRes || reTypedResource.Match(b)
-	u.typedDS = u.typedDS || reTypedDataSource.Match(b)
+	u.assertRes = u.assertRes || reTypedResource.Match(b)
+	u.assertDS = u.assertDS || reTypedDataSource.Match(b)
+	u.typedMarker = u.typedMarker || reTypedMarker.Match(b)
+	u.typedCreate = u.typedCreate || reTypedCreate.Match(b)
+	u.typedRead = u.typedRead || reTypedRead.Match(b)
 	u.list = u.list || reTypedList.Match(b)
 	u.action = u.action || reTypedAction.Match(b)
 	u.ephemeral = u.ephemeral || reTypedEphemeral.Match(b)
@@ -263,11 +285,105 @@ func (u *serviceUnit) add(b []byte) {
 	u.deprecated = u.deprecated || reDeprecation.Match(b)
 }
 
+// untypedKinds reports whether a flat-layout file declares an untyped resource and whether it declares an untyped
+// data source, as 0 or 1 each. The file name only decides for files of the service package itself: a sub-package
+// reuses the names for other things (azuread keeps state migrations in migrations/foo_resource.go).
+func untypedKinds(base string, direct bool, b []byte) (res, ds int) {
+	ctors := reConstructor.FindAllSubmatch(b, -1)
+	switch {
+	case len(ctors) == 0:
+	case direct && strings.HasSuffix(base, "_data_source.go"):
+		ds = 1
+	case direct && strings.HasSuffix(base, "_resource.go"):
+		res = 1
+	default:
+		for _, m := range ctors {
+			switch {
+			case reDataSourceName.Match(m[1]):
+				ds = 1
+			case reResourceName.Match(m[1]):
+				res = 1
+			}
+		}
+	}
+	return res, ds
+}
+
+// resolve settles what the unit is once all of its files have been read. Typed wins over an untyped match in the same
+// unit, which is then a nested-block helper of the typed resource.
+func (u *serviceUnit) resolve() {
+	u.typedRes = u.assertRes || (u.typedMarker && u.typedCreate)
+	u.typedDS = u.assertDS || (u.typedMarker && u.typedRead && !u.typedRes)
+	if u.typedRes {
+		u.untypedRes = 0
+	}
+	if u.typedDS {
+		u.untypedDS = 0
+	}
+}
+
+// testIndex is every test file under the service packages, and the ones consolidated into another resource's folder.
+type testIndex struct {
+	files map[string]bool // paths relative to the checkout
+	// per service: tests sitting in a per-resource folder under a name of their own rather than the folder's
+	// (resource_test.go, data_source_test.go, ...), which is where upstream gathers the tests of several child
+	// resources: resources/network_manager/ipam_pool_test.go covers the resource in resources/network_manager_ipam_pool/
+	consolidated map[string][]consolidatedTest
+}
+
+type consolidatedTest struct {
+	folder, stem string // the folder it sits in and its name without _test.go and the kind suffix
+	dataSource   bool   // named *_data_source_test.go
+}
+
+func (t *testIndex) add(rel string) {
+	rel = filepath.ToSlash(rel)
+	t.files[rel] = true
+	parts := strings.Split(rel, "/")
+	if len(parts) != 6 || parts[3] != layoutResourcesDir || reFolderTest.MatchString(parts[5]) || strings.HasSuffix(parts[5], "_gen_test.go") {
+		return
+	}
+	stem := strings.TrimSuffix(parts[5], "_test.go")
+	ct := consolidatedTest{folder: parts[4]}
+	if s, ok := strings.CutSuffix(stem, "_data_source"); ok {
+		ct.stem, ct.dataSource = s, true
+	} else {
+		ct.stem = strings.TrimSuffix(stem, "_resource")
+	}
+	t.consolidated[parts[2]] = append(t.consolidated[parts[2]], ct)
+}
+
+// covers reports whether a resource or data source file has a test file: the sibling foo_test.go, for a flat resource
+// also the test named after the resource alone (foo_resource.go with foo_test.go), and for a foldered one a test
+// consolidated into another folder of the same service under the resource's name, or under that name less the folder's
+// or the service's prefix.
+func (t *testIndex) covers(rel string) bool {
+	rel = filepath.ToSlash(rel)
+	if t.files[strings.TrimSuffix(rel, ".go")+"_test.go"] {
+		return true
+	}
+	if stem, ok := strings.CutSuffix(rel, "_resource.go"); ok && t.files[stem+"_test.go"] {
+		return true
+	}
+	parts := strings.Split(rel, "/")
+	if len(parts) != 6 || parts[3] != layoutResourcesDir {
+		return false
+	}
+	svc, name, dataSource := parts[2], parts[4], parts[5] == "data_source.go"
+	for _, ct := range t.consolidated[svc] {
+		if ct.dataSource == dataSource && (name == ct.stem || name == ct.folder+"_"+ct.stem || name == svc+"_"+ct.stem) {
+			return true
+		}
+	}
+	return false
+}
+
 // walkTree counts files and go lines, separating vendor and tests, and greps the service packages for resource
 // registration patterns.
 func walkTree(src string, sr *results.SourceResult) error {
 	units := map[string]*serviceUnit{}
 	resourcePackages := map[string]bool{}
+	tests := &testIndex{files: map[string]bool{}, consolidated: map[string][]consolidatedTest{}}
 	if err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -306,7 +422,11 @@ func walkTree(src string, sr *results.SourceResult) error {
 		sr.GoCodeLines += code
 		sr.NolintDirectives += len(reNolint.FindAllIndex(b, -1))
 		sr.Todos += len(reTodo.FindAllIndex(b, -1))
+		inServices := strings.HasPrefix(rel, filepath.Join("internal", "services")) || strings.HasPrefix(rel, filepath.Join("internal", "service"))
 		if strings.HasSuffix(path, "_test.go") {
+			if inServices {
+				tests.add(rel)
+			}
 			sr.GoTestFiles++
 			sr.GoTestLines += lines
 			sr.GoTestCodeLines += code
@@ -315,13 +435,13 @@ func walkTree(src string, sr *results.SourceResult) error {
 			return nil
 		}
 
-		if strings.HasPrefix(rel, filepath.Join("internal", "services")) || strings.HasPrefix(rel, filepath.Join("internal", "service")) {
+		if inServices {
 			key, foldered := folderedUnit(rel)
 			u := units[key]
 			if u == nil {
 				u = &serviceUnit{path: filepath.Join(src, key), foldered: foldered}
 				if parts := strings.Split(rel, string(filepath.Separator)); len(parts) > 2 {
-					u.svc = parts[2]
+					u.svc, u.direct = parts[2], len(parts) == 4
 				}
 				units[key] = u
 			}
@@ -360,7 +480,8 @@ func walkTree(src string, sr *results.SourceResult) error {
 		resources, typed, identity, preflight, lists, framework int
 	}
 	services := map[string]*svcState{}
-	for _, u := range units {
+	for key, u := range units {
+		u.resolve()
 		if u.typedRes {
 			sr.TypedResources++
 		}
@@ -392,7 +513,7 @@ func walkTree(src string, sr *results.SourceResult) error {
 			if u.foldered {
 				sr.ResourceFilesFoldered++
 			}
-			if _, err := os.Stat(strings.TrimSuffix(u.path, ".go") + "_test.go"); err != nil {
+			if !tests.covers(key) {
 				sr.ResourceFilesWithoutTests++
 			}
 			if u.deprecated {

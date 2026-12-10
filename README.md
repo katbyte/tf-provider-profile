@@ -1,5 +1,7 @@
 # tfpp - terraform provider profiler
 
+**Live report: <https://katbyte.github.io/tf-provider-profile/>**
+
 `tfpp` downloads every release of a terraform provider and records how it has changed over time, then renders an
 interactive report. It was written to answer "how has the azurerm provider's binary size changed" and grew into
 everything that can be measured for free from a release zip, the provider's git tag, and a short terraform run.
