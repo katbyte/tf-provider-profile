@@ -75,6 +75,7 @@ main { padding: 12px 22px 60px; min-width: 0; }
 .seg.multi button i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; border: 1px dashed currentColor; }
 .seg.multi button.on i { background: var(--mc); border-color: var(--mc); }
 select { border: 1px solid var(--axis); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; }
+button.plain:disabled { opacity: .45; cursor: default; }
 button.plain, label.plain { border: 1px solid var(--axis); background: var(--surface); color: var(--ink-2); border-radius: 6px; padding: 3px 9px; font: inherit; font-size: 12px; cursor: pointer; }
 .panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
 .panels[data-cols="1"] { grid-template-columns: 1fr; }
@@ -208,6 +209,8 @@ details summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
   <h1>tfpp <span>·</span> <select id="prov" title="provider"></select></h1>
   <div class="sub" id="subtitle"></div>
   <div class="layouts">
+    <button class="plain" id="undo" title="undo the last change to the panels: a drag and drop, combine, split, remove, toggle or preset (cmd/ctrl+Z)" disabled>undo</button>
+    <button class="plain" id="redo" title="redo (shift+cmd/ctrl+Z, or ctrl+Y)" disabled>redo</button>
     <select id="layoutSel" title="saved layouts (this browser)"></select>
     <button class="plain" id="layoutSave" title="overwrite the selected layout with the current state">save</button>
     <button class="plain" id="layoutSaveAs" title="save the current panels, view and settings under a new name">save as…</button>
@@ -306,7 +309,7 @@ const visible = () => state.p === 'all' ? PROVIDERS : [state.p];
 const multi = () => state.p === 'all' && PROVIDERS.length > 1;
 const lbl = m => multi() ? `${m.label} · ${m.provider}` : m.label;
 // expand bare preset keys ("binary.{plat}.zip_bytes") for every visible provider
-const expand = keys => visible().flatMap(prov => keys.map(k => `${prov}:${k.replace('{plat}', platFor(prov))}`)).filter(k => M[k]);
+const expand = (keys, provs) => (provs || visible()).flatMap(prov => keys.map(k => `${prov}:${k.replace('{plat}', platFor(prov))}`)).filter(k => M[k]);
 
 // R/N/M/COMP/VIS are the release window currently shown; applyRange() re-derives them from the merged dataset
 let R, N, M, COMP, VIS;
@@ -328,7 +331,7 @@ function applyRange() {
 
 // ---------- state (persisted in the url hash) ----------
 // panels are groups of metric keys; a group with several keys is one combined chart
-const DEFAULT_GROUPS = () => visible().flatMap(prov => {
+const defaultGroupsFor = prov => {
   const k = x => `${prov}:${x.replace('{plat}', platFor(prov))}`;
   return [
     // what the provider exposes, by entity kind
@@ -346,11 +349,18 @@ const DEFAULT_GROUPS = () => visible().flatMap(prov => {
     { keys: ['source.go_nontest_lines', 'source.go_test_lines', 'source.vendor_go_lines'], hidden: ['source.vendor_go_lines'], stack: true },
     { keys: ['schema.provider_max_rss_bytes', 'startup.max_rss_bytes', 'binary.{plat}.zip_bytes', 'binary.{plat}.binary_bytes'] },
     { keys: ['source.todos', 'source.nolint_directives'] },
-    // what the provider costs to work on: the pr gate where a release has one, lint where it does not
-    { keys: ['prcheck.duration_s', 'test.duration_s', 'build.clean_build_s', 'lint.duration_s'] },
+    // what the provider costs to work on: the pr gate where a release has one, lint where it does not. time on the
+    // left axis; on the right the disk each needs free (cache + scratch) and the largest process of a clean build
+    { keys: ['prcheck.duration_s', 'test.duration_s', 'build.clean_build_s', 'lint.duration_s', 'prcheck.disk_bytes', 'test.disk_bytes', 'build.disk_bytes', 'build.clean_max_rss_bytes'] },
   ].map(g => ({ keys: g.keys.map(k).filter(x => M[x]), hidden: (g.hidden || []).map(k).filter(x => M[x]), stack: !!g.stack, wide: false })).filter(g => g.keys.length);
-});
-const state = { groups: [], sel: [], right: [], view: 'panels', x: 'date', zero: '0', table: '0', colors: {}, from: '', to: '', cols: '2', dots: 'auto', mk: ['releases', 'majors', 'machine'], tip: 'current', p: PROVIDERS.includes('__TFPP_PROVIDER__') ? '__TFPP_PROVIDER__' : (PROVIDERS.length > 1 ? 'all' : (PROVIDERS[0] || '')) };
+};
+const DEFAULT_GROUPS = () => visible().flatMap(defaultGroupsFor);
+// a provider shown for the first time has no panels yet: it gets the default set rather than an empty grid
+function ensurePanels() {
+  for (const prov of visible()) if (!state.groups.some(g => g.keys.some(k => provOf(k) === prov))) state.groups.push(...defaultGroupsFor(prov));
+  syncSel();
+}
+const state = { groups: [], sel: [], right: [], view: 'panels', x: 'date', zero: '0', table: '0', colors: {}, from: '', to: '', cols: '2', dots: 'auto', mk: ['releases', 'majors', 'machine'], tip: 'current', p: PROVIDERS.includes('__TFPP_PROVIDER__') ? '__TFPP_PROVIDER__' : (PROVIDERS[0] || '') } // the page holding every provider opens on the first one listed in .tfpp.yml; "all" overlays them and is a choice in the selector;
 applyRange();
 // staging: a panel being built with modifier-clicks, shown floating until placed; never persisted
 let staging = null;
@@ -360,7 +370,7 @@ const visibleGroups = () => state.groups.map((g, gi) => ({ ...g, gi, keys: g.key
 const vsel = () => state.sel.filter(k => M[k]);
 function parseGroups(str) {
   return str.split('|').filter(Boolean).map(part => {
-    const m = part.match(/^([sw]+):(.*)$/);
+    const m = part.match(/^([swdD]+):(.*)$/);
     const flags = m ? m[1] : '', body = m ? m[2] : part;
     const raw = body.split(',').filter(Boolean);
     const keys = raw.map(k => k.replace(/^!/, '')).filter(k => CATALOGUE.some(c => c.key === k));
@@ -1211,8 +1221,9 @@ const PRESETS = [
   { name: 'composition', desc: 'stacked charts', keys: ['modules', 'services', 'sections', 'movers'].map(k => `comp.{plat}.${k}`) },
 ];
 // a preset's concrete keys depend on which providers are visible
-const presetPanels = p => (p.panels || [{ keys: p.keys, stack: p.stack }]).map(x => ({ stack: !!x.stack, keys: expand(x.keys) })).filter(x => x.keys.length);
-const presetKeys = p => presetPanels(p).flatMap(x => x.keys);
+// (with every provider shown the tree offers each preset once per provider, so provs narrows it to that one)
+const presetPanels = (p, provs) => (p.panels || [{ keys: p.keys, stack: p.stack }]).map(x => ({ stack: !!x.stack, keys: expand(x.keys, provs) })).filter(x => x.keys.length);
+const presetKeys = (p, provs) => presetPanels(p, provs).flatMap(x => x.keys);
 
 // expand state survives reloads (per browser); enabled + presets start open, everything else closed
 let openNodes = new Set(['enabled', 'presets']);
@@ -1230,7 +1241,7 @@ function metricRow(m, opts = {}) {
     const r = state.right.includes(m.key);
     lr = `<span class="lr"><button data-lr="L" data-k="${m.key}" class="${r ? '' : 'on'}" title="left axis">L</button><button data-lr="R" data-k="${m.key}" class="${r ? 'on' : ''}" title="right axis">R</button></span>`;
   }
-  return `<label class="${on ? 'on' : ''}" style="--c:${on ? colorOf(m.key) : 'transparent'}" title="${esc(m.desc || m.key)}" draggable="true"><input type="checkbox" data-k="${m.key}" ${on ? 'checked' : ''} hidden><span class="sw"></span>${esc(opts.full ? lbl(m) : shortLabel(m))}${lr}<span class="unit">${m.unit}</span></label>`;
+  return `<label class="${on ? 'on' : ''}" style="--c:${on ? colorOf(m.key) : 'transparent'}" title="${esc(m.desc || m.key)}" draggable="true"><input type="checkbox" data-k="${m.key}" ${on ? 'checked' : ''} hidden><span class="sw"></span>${esc(opts.full ? (opts.noProv ? m.label : lbl(m)) : shortLabel(m))}${lr}<span class="unit">${m.unit}</span></label>`;
 }
 // "p:" nodes are the per-panel groups under enabled: they start open, so it is their closed state that is remembered
 const defaultOpen = id => id.startsWith('p:');
@@ -1240,11 +1251,11 @@ function node(id, title, count, body, force) {
 }
 
 // the heading a panel shows for itself, so the tree reads the same way the grid does
-function panelTitle(g) {
+function panelTitle(g, noProv) {
   const ms = g.keys.map(k => M[k]).filter(Boolean);
   if (!ms.length) return 'panel';
   if (isComp(g.keys[0])) return ms[0].label;
-  if (ms.length === 1) return lbl(ms[0]);
+  if (ms.length === 1) return noProv ? ms[0].label : lbl(ms[0]);
   return `${ms.length} metrics · ${unitsOf(g).map(u => UNIT_LABEL[u] || u).join(' × ')}`;
 }
 
@@ -1253,33 +1264,42 @@ function renderSidebar() {
   const match = m => !q || (m.label + ' ' + m.key + ' ' + m.group).toLowerCase().includes(q);
   let html = '';
 
-  // enabled, split by the panel each metric is charted in: one flat list of everything gets unwieldy fast
+  // enabled, split by the panel each metric is charted in: one flat list of everything gets unwieldy fast. with
+  // several providers shown everything in the tree sits under its provider, here as in the catalogue below: a panel
+  // mixing providers is listed under each with the metrics that are that provider's
   const enabled = vsel().map(k => M[k]);
-  const rows = ms => ms.map(m => metricRow(m, { full: true })).join('');
-  let body;
-  if (!enabled.length) {
-    body = '<div class="none">nothing selected</div>';
-  } else if (state.view === 'panels') {
+  const enabledBody = (ms, groups, noProv) => {
+    const rows = xs => xs.map(m => metricRow(m, { full: true, noProv })).join('');
+    if (state.view !== 'panels') return rows(ms); // the compare view has no panels, and its L/R toggles need one list
     const placed = new Set();
-    body = visibleGroups().map(g => {
-      const ms = g.keys.map(k => M[k]).filter(Boolean);
-      ms.forEach(m => placed.add(m.key));
-      return ms.length ? node('p:' + g.keys[0], panelTitle(g), ms.length, rows(ms)) : '';
+    let out = groups.map(g => {
+      const gm = g.keys.map(k => M[k]).filter(m => m && ms.includes(m));
+      gm.forEach(m => placed.add(m.key));
+      return gm.length ? node('p:' + gm[0].key, panelTitle({ ...g, keys: gm.map(m => m.key) }, noProv), gm.length, rows(gm)) : '';
     }).join('');
-    const loose = enabled.filter(m => !placed.has(m.key)); // staged, or mid-drag between panels
-    if (loose.length) body += node('p:loose', 'not in a panel', loose.length, rows(loose));
-  } else {
-    body = rows(enabled); // the compare view has no panels, and its L/R toggles need one list
-  }
+    const loose = ms.filter(m => !placed.has(m.key)); // staged, or mid-drag between panels
+    if (loose.length) out += node('p:loose' + (noProv ? '/' + loose[0].provider : ''), 'not in a panel', loose.length, rows(loose));
+    return out;
+  };
+  let body;
+  if (!enabled.length) body = '<div class="none">nothing selected</div>';
+  else if (!multi()) body = enabledBody(enabled, visibleGroups(), false);
+  else body = visible().map(prov => { const ms = enabled.filter(m => m.provider === prov); return ms.length ? node('p:prov/' + prov, prov, ms.length, enabledBody(ms, visibleGroups(), true)) : ''; }).join('');
   html += node('enabled', 'enabled', enabled.length, body);
 
-  // presets
-  const presets = PRESETS.map(p => ({ ...p, ks: presetKeys(p) })).filter(p => p.ks.length);
-  html += node('presets', 'presets', presets.length, presets.map(p => {
+  // presets: one set per provider when several are shown, so a preset adds that provider's panels and not everyone's
+  const presetRows = prov => PRESETS.map(p => ({ ...p, ks: presetKeys(p, prov ? [prov] : undefined) })).filter(p => p.ks.length).map(p => {
     const n = p.ks.filter(k => state.sel.includes(k)).length;
     const st = n === 0 ? '' : n === p.ks.length ? 'all' : 'part';
-    return `<label class="preset" title="${esc(p.ks.map(k => lbl(M[k])).join('\n'))}"><input type="checkbox" data-preset="${esc(p.name)}" hidden><span class="sw ${st}"></span>${esc(p.name)}<span class="desc">${esc(p.desc)} · ${p.ks.length}</span></label>`;
-  }).join(''));
+    return `<label class="preset" title="${esc(p.ks.map(k => prov ? M[k].label : lbl(M[k])).join('\n'))}"><input type="checkbox" data-preset="${esc(p.name)}" ${prov ? `data-prov="${esc(prov)}"` : ''} hidden><span class="sw ${st}"></span>${esc(p.name)}<span class="desc">${esc(p.desc)} · ${p.ks.length}</span></label>`;
+  });
+  if (multi()) {
+    const per = visible().map(prov => [prov, presetRows(prov)]).filter(([, rs]) => rs.length);
+    html += node('presets', 'presets', per.reduce((n, [, rs]) => n + rs.length, 0), per.map(([prov, rs]) => node('presets/' + prov, prov, rs.length, rs.join(''))).join(''));
+  } else {
+    const rs = presetRows('');
+    html += node('presets', 'presets', rs.length, rs.join(''));
+  }
 
   // catalogue: (provider ->) group -> platform -> metric
   for (const prov of visible()) {
@@ -1310,9 +1330,10 @@ $('#groups').addEventListener('change', ev => {
   const t = ev.target;
   if (t.dataset.preset) {
     const p = PRESETS.find(x => x.name === t.dataset.preset);
-    const ks = presetKeys(p);
+    const provs = t.dataset.prov ? [t.dataset.prov] : undefined;
+    const ks = presetKeys(p, provs);
     if (ks.every(k => state.sel.includes(k))) removeKeys(ks);
-    else for (const x of presetPanels(p)) for (const u of [...new Set(x.keys.map(k => M[k].unit))]) addKeys(x.keys.filter(k => M[k].unit === u), true, x.stack); // one combined panel per unit
+    else for (const x of presetPanels(p, provs)) for (const u of [...new Set(x.keys.map(k => M[k].unit))]) addKeys(x.keys.filter(k => M[k].unit === u), true, x.stack); // one combined panel per unit
     update();
     return;
   }
@@ -1353,7 +1374,7 @@ function renderControls() {
   const sel = $('#prov');
   if (!sel.options.length) {
     sel.innerHTML = (PROVIDERS.length > 1 ? '<option value="all">all</option>' : '') + PROVIDERS.map(p => `<option value="${p}">${p}</option>`).join('');
-    sel.onchange = () => { state.p = sel.value; state.from = state.to = ''; update(); };
+    sel.onchange = () => { state.p = sel.value; state.from = state.to = ''; applyRange(); ensurePanels(); update(); };
     if (PROVIDERS.length < 2) sel.disabled = true;
   }
   sel.value = state.p;
@@ -1719,9 +1740,42 @@ function renderStatus() {
   $('#status').innerHTML = '<table class="data"><thead><tr><th>release</th><th>date</th><th>go</th><th>terraform</th><th>machine</th>' + stages.map(s => '<th>' + s + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table>';
 }
 
+// ---------- undo ----------
+// every change to what the panels hold and how they are arranged can be stepped back: a drag and drop above all,
+// since a drop on the wrong part of a panel combines where a reorder was meant, and also split, remove, the stack /
+// wide / dash toggles, hiding a series, ticking a metric or a preset. view settings (range, axis, columns) are not
+// part of it. the history lasts as long as the page
+const layoutSnap = () => JSON.stringify({ groups: state.groups.map(g => ({ keys: g.keys, hidden: g.hidden || [], stack: !!g.stack, wide: !!g.wide, dash: g.dash || 0 })), right: state.right });
+let undoStack = [], redoStack = [], lastSnap = null, restoring = false;
+function recordUndo() {
+  const snap = layoutSnap();
+  if (!restoring && lastSnap !== null && snap !== lastSnap) { undoStack.push(lastSnap); if (undoStack.length > 200) undoStack.shift(); redoStack = []; }
+  lastSnap = snap;
+  $('#undo').disabled = !undoStack.length; $('#redo').disabled = !redoStack.length;
+}
+function restoreSnap(snap) {
+  const v = JSON.parse(snap);
+  state.groups = v.groups; state.right = v.right; staging = null;
+  syncSel();
+  restoring = true;
+  try { update(); } finally { restoring = false; }
+}
+function undo() { if (!undoStack.length) return; redoStack.push(layoutSnap()); restoreSnap(undoStack.pop()); }
+function redo() { if (!redoStack.length) return; undoStack.push(layoutSnap()); restoreSnap(redoStack.pop()); }
+$('#undo').onclick = undo; $('#redo').onclick = redo;
+document.addEventListener('keydown', ev => {
+  if (!(ev.metaKey || ev.ctrlKey) || ev.altKey) return;
+  const k = ev.key.toLowerCase();
+  if (k !== 'z' && k !== 'y') return;
+  if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]')) return; // text fields keep their own undo
+  ev.preventDefault();
+  if (k === 'y' || ev.shiftKey) redo(); else undo();
+});
+
 function update() {
   applyRange();
   writeHash();
+  recordUndo();
   renderSidebar(); renderControls(); renderCharts(); renderTable(); renderCompare(); renderStatus(); renderSubtitle();
   if (typeof renderLayouts === 'function' && $('#layoutSel')) renderLayouts();
 }

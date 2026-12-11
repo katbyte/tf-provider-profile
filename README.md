@@ -60,18 +60,21 @@ report as zero elsewhere.
 ## Report
 
 `reports/index.html` is the combined page for every provider under `data/`; `reports/<provider>/` holds the same
-page for one provider plus `data.json` and `data.csv`. All open from disk.
+page for one provider plus `data.json` and `data.csv`. All open from disk. The combined page opens on the first
+provider listed in `.tfpp.yml`; the selector in the title switches provider, or shows `all` of them overlaid.
 
 The sidebar is a tree: **enabled** lists what is on the page, **presets** add bundles (size, memory, runtime memory, speed, binary
 make-up, schema, source, typed migration, folder layout, churn, build & lint, build cost) as combined charts, and the catalogue below is
-collapsed by area and platform. Every metric has a unit (bytes, ms, s, count, pct, ...) which is the "value type"
+collapsed by area and platform. With `all` providers shown, each of the three is grouped by provider, and a preset
+adds the panels of the provider it is ticked under. Every metric has a unit (bytes, ms, s, count, pct, ...) which is the "value type"
 used to decide what can share an axis.
 
 Views:
 
 - **panels** - one chart per group. Drag a panel onto another to combine them into one chart (same unit shares the
   axis, a second unit goes on a right axis), **stack** piles same-unit metrics on top of each other, **split**
-  separates them again, and the x in a legend entry removes a metric.
+  separates them again, and the x in a legend entry removes a metric. **undo** / **redo** (cmd/ctrl+Z,
+  shift+cmd/ctrl+Z) step back and forth through every change to the panels, a drag and drop included.
 - **one chart per unit** - everything selected, grouped by unit on real axes.
 - **two axes** - everything on one chart with L/R toggles per metric under "enabled".
 - **% change** - every metric relative to its first release, for comparing shapes.
