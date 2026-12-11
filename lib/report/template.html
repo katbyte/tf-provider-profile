@@ -345,18 +345,22 @@ const defaultGroupsFor = prov => {
     { keys: ['source.sdk_remaining_pct', 'source.sdk_remaining', 'source.sdk_usage.kermit', 'source.sdk_usage.giovanni', 'source.sdk_usage.track1'] },
     // typed migration progress: shares left, typed counts right (untyped counts there too, hidden until clicked)
     { keys: ['source.typed_pct', 'source.typed_resource_pct', 'source.typed_data_source_pct', 'source.typed_resources', 'source.typed_data_sources', 'source.untyped_resources', 'source.untyped_data_sources'], hidden: ['source.untyped_resources', 'source.untyped_data_sources'] },
+    // the last six sit as three rows of the two-column grid: lines beside what is shipped, what a running provider
+    // holds beside what it burns, and the lint debt beside what the provider costs to work on
     // the tree by line: non-test and test partition it, vendor sits outside and starts hidden
     { keys: ['source.go_nontest_lines', 'source.go_test_lines', 'source.vendor_go_lines'], hidden: ['source.vendor_go_lines'], stack: true },
-    // what a running provider holds, next to the size of what is shipped. rss counts the pages of the binary a process
-    // touched, so it follows the binary's size; private memory and the live heap are what the provider itself allocated
-    { keys: ['schema.provider_max_rss_bytes', 'startup.max_rss_bytes', 'schema.provider_private_bytes', 'validate.block_private_bytes', 'startup.private_bytes', 'startup.heap_live_bytes', 'binary.{plat}.zip_bytes', 'binary.{plat}.binary_bytes'] },
+    // the release zip and the binary in it, sizes left, how far it compresses right
+    { keys: ['binary.{plat}.zip_bytes', 'binary.{plat}.binary_bytes', 'binary.{plat}.compression_ratio'] },
+    // what a running provider holds. rss counts the pages of the binary a process touched, so it follows the binary's
+    // size; private memory and the live heap are what the provider itself allocated
+    { keys: ['schema.provider_max_rss_bytes', 'startup.max_rss_bytes', 'schema.provider_private_bytes', 'validate.block_private_bytes', 'startup.private_bytes', 'startup.heap_live_bytes'] },
+    // what a provider process burns: starting, serving the schema, and validating one provider block; then every
+    // process of a three-block validate together
+    { keys: ['startup.cpu_ms', 'schema.provider_cpu_ms', 'validate.block_cpu_ms', 'validate.total_cpu_ms'] },
     { keys: ['source.todos', 'source.nolint_directives'] },
     // what the provider costs to work on: the pr gate where a release has one, lint where it does not. time on the
     // left axis; on the right the disk each needs free (cache + scratch) and the largest process of a clean build
     { keys: ['prcheck.duration_s', 'test.duration_s', 'build.clean_build_s', 'lint.duration_s', 'prcheck.disk_bytes', 'test.disk_bytes', 'build.disk_bytes', 'build.clean_max_rss_bytes'] },
-    // what a provider process burns: starting, serving the schema, and validating one provider block; then every
-    // process of a three-block validate together
-    { keys: ['startup.cpu_ms', 'schema.provider_cpu_ms', 'validate.block_cpu_ms', 'validate.total_cpu_ms'] },
   ].map(g => ({ keys: g.keys.map(k).filter(x => M[x]), hidden: (g.hidden || []).map(k).filter(x => M[x]), stack: !!g.stack, wide: false })).filter(g => g.keys.length);
 };
 const DEFAULT_GROUPS = () => visible().flatMap(defaultGroupsFor);
@@ -1337,17 +1341,21 @@ $('#groups').addEventListener('change', ev => {
     const p = PRESETS.find(x => x.name === t.dataset.preset);
     const provs = t.dataset.prov ? [t.dataset.prov] : undefined;
     const ks = presetKeys(p, provs);
-    if (ks.every(k => state.sel.includes(k))) removeKeys(ks);
+    const adding = !ks.every(k => state.sel.includes(k));
+    if (!adding) removeKeys(ks);
     else for (const x of presetPanels(p, provs)) for (const u of [...new Set(x.keys.map(k => M[k].unit))]) addKeys(x.keys.filter(k => M[k].unit === u), true, x.stack); // one combined panel per unit
     update();
+    if (adding) revealFirstPanel();
     return;
   }
   const k = t.dataset.k; if (!k) return;
+  let placed = false;
   if (t.checked) {
-    if (lastMods && !isComp(k)) stageKey(k); else addKeys([k], false);
+    if (lastMods && !isComp(k)) stageKey(k); else { addKeys([k], false); placed = true; }
   } else removeKeys([k]);
   lastMods = false;
   update();
+  if (placed) revealFirstPanel();
 });
 
 $('#groups').addEventListener('click', ev => {
@@ -1781,8 +1789,24 @@ function update() {
   applyRange();
   writeHash();
   recordUndo();
-  renderSidebar(); renderControls(); renderCharts(); renderTable(); renderCompare(); renderStatus(); renderSubtitle();
-  if (typeof renderLayouts === 'function' && $('#layoutSel')) renderLayouts();
+  // the grid is emptied and rebuilt on every change, and its charts are measured as they are drawn. at that moment
+  // the document is far shorter than the scroll position, and a browser that clamps the position as soon as layout
+  // is read (safari) leaves the page at the top after every drop, reorder or remove. so the content keeps its height
+  // until it is rebuilt, and the positions of the page and of the tree are put back
+  const main = $('main'), aside = $('aside'), x = window.scrollX, y = window.scrollY, sideY = aside.scrollTop;
+  main.style.minHeight = main.offsetHeight + 'px';
+  try {
+    renderSidebar(); renderControls(); renderCharts(); renderTable(); renderCompare(); renderStatus(); renderSubtitle();
+    if (typeof renderLayouts === 'function' && $('#layoutSel')) renderLayouts();
+  } finally { main.style.minHeight = ''; }
+  aside.scrollTop = sideY;
+  if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
+}
+// a metric or preset ticked in the tree lands at the top of the grid, which may be far from where the page is
+function revealFirstPanel() {
+  const p = $('#charts .panel'); if (!p) return;
+  const r = p.getBoundingClientRect();
+  if (r.top < 0 || r.top > innerHeight - 120) window.scrollTo(window.scrollX, Math.max(0, window.scrollY + r.top - 12));
 }
 readHash();
 function renderSubtitle() {
