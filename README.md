@@ -69,6 +69,11 @@ collapsed by area and platform. With `all` providers shown, each of the three is
 adds the panels of the provider it is ticked under. Every metric has a unit (bytes, ms, s, count, pct, ...) which is the "value type"
 used to decide what can share an axis.
 
+The layout selector in the header switches the whole page between built-in views - **default** (the overview),
+**runtime (memory & cpu)**, **build & test**, **migration status** (sdk, typed, list, identity, preflight, folder
+layout), **schema & docs**, **size & dependencies** and **code & churn** - and layouts saved in this browser. A view
+replaces the panels; a preset adds to them.
+
 Views:
 
 - **panels** - one chart per group. Drag a panel onto another to combine them into one chart (same unit shares the

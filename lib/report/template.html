@@ -211,7 +211,7 @@ details summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
   <div class="layouts">
     <button class="plain" id="undo" title="undo the last change to the panels: a drag and drop, combine, split, remove, toggle or preset (cmd/ctrl+Z)" disabled>undo</button>
     <button class="plain" id="redo" title="redo (shift+cmd/ctrl+Z, or ctrl+Y)" disabled>redo</button>
-    <select id="layoutSel" title="saved layouts (this browser)"></select>
+    <select id="layoutSel" title="page layout: the built-in views, or one saved in this browser"></select>
     <button class="plain" id="layoutSave" title="overwrite the selected layout with the current state">save</button>
     <button class="plain" id="layoutSaveAs" title="save the current panels, view and settings under a new name">save as…</button>
     <button class="plain" id="layoutDel" title="delete the selected layout">delete</button>
@@ -364,9 +364,86 @@ const defaultGroupsFor = prov => {
   ].map(g => ({ keys: g.keys.map(k).filter(x => M[x]), hidden: (g.hidden || []).map(k).filter(x => M[x]), stack: !!g.stack, wide: false })).filter(g => g.keys.length);
 };
 const DEFAULT_GROUPS = () => visible().flatMap(defaultGroupsFor);
+// built-in views: whole pages, picked from the layout selector next to "default", that replace the grid where a preset
+// adds to it. each is laid out in rows of two, so it lines up in the default two-column grid; keys are bare and
+// expanded per visible provider, and a metric a provider does not have is left out of its panels
+const VIEWS = [
+  { name: 'runtime (memory & cpu)', desc: 'what a running provider process holds and burns: starting, serving the schema, each provider block of a configuration', panels: [
+    // starting: rss follows the binary, private memory and the heap are what the provider allocated
+    { keys: ['startup.max_rss_bytes', 'startup.private_bytes', 'startup.nogc_private_bytes', 'startup.heap_live_bytes', 'startup.init_heap_bytes'] },
+    { keys: ['startup.cpu_ms', 'startup.handshake_med_ms', 'startup.init_ms', 'startup.instructions'] },
+    // serving GetProviderSchema
+    { keys: ['schema.provider_max_rss_bytes', 'schema.provider_private_bytes', 'schema.provider_private_over_startup_bytes'] },
+    { keys: ['schema.provider_cpu_ms', 'schema.wall_med_ms', 'schema.provider_instructions'] },
+    // terraform validate with three provider blocks: the process sent the schema, and one per block that was not
+    { keys: ['validate.block_max_rss_bytes', 'validate.block_private_bytes', 'validate.schema_private_bytes'] },
+    { keys: ['validate.block_cpu_ms', 'validate.schema_cpu_ms', 'validate.total_cpu_ms', 'validate.wall_med_ms', 'validate.block_instructions'] },
+    { keys: ['validate.total_private_bytes', 'validate.total_max_rss_bytes'] },
+    { keys: ['startup.gc_cycles', 'validate.processes', 'validate.schema_processes', 'startup.init_allocs'] },
+  ] },
+  { name: 'build & test', desc: 'what the provider costs to work on: time, cpu, memory and disk of builds, unit tests and the pr gate', panels: [
+    { keys: ['build.clean_build_s', 'build.warm_build_s', 'build.incremental_build_s', 'build.incremental_compile_s'] },
+    { keys: ['prcheck.duration_s', 'test.duration_s', 'lint.duration_s', 'test.packages'] },
+    { keys: ['build.clean_cpu_s', 'test.cpu_s', 'prcheck.cpu_s'] },
+    { keys: ['build.clean_max_rss_bytes', 'build.link_max_rss_bytes', 'test.max_rss_bytes', 'prcheck.max_rss_bytes'] },
+    { keys: ['build.disk_bytes', 'build.gocache_bytes', 'build.tmp_peak_bytes'] },
+    { keys: ['test.disk_bytes', 'test.gocache_bytes', 'test.tmp_peak_bytes', 'prcheck.disk_bytes'] },
+    { keys: ['build.local_binary_bytes', 'build.stripped_binary_bytes', 'binary.{plat}.binary_bytes'] },
+    { keys: ['prcheck.gate_failed', 'test.failures', 'build.stage_failed', 'test.stage_failed', 'lint.stage_failed', 'lint.issues'] },
+  ] },
+  { name: 'migration status', desc: 'sdk, typed, list, identity, preflight and folder layout: shares left, counts right', panels: [
+    { keys: ['source.sdk_remaining_pct', 'source.sdk_remaining', 'source.sdk_usage.kermit', 'source.sdk_usage.giovanni', 'source.sdk_usage.track1'] },
+    { keys: ['source.services_fully_go_azure_sdk_pct', 'source.services_using_legacy', 'source.services_using_kermit', 'source.services_using_giovanni', 'source.services_using_track1'] },
+    { keys: ['source.typed_pct', 'source.typed_resource_pct', 'source.typed_data_source_pct', 'source.typed_resources', 'source.typed_data_sources'] },
+    { keys: ['source.services_fully_typed_pct', 'source.services_fully_typed', 'source.services_fully_untyped'] },
+    { keys: ['schema.list_coverage_pct', 'schema.identity_coverage_pct', 'schema.list_resources', 'schema.identity_resources'] },
+    { keys: ['source.preflight_resource_files', 'source.identity_resource_files', 'source.services_fully_preflight', 'source.services_fully_identity', 'source.services_fully_list'] },
+    { keys: ['source.layout_foldered_pct', 'source.layout_foldered', 'source.layout_flat'] },
+    { keys: ['source.layout_packages', 'source.layout_services', 'source.services_using_framework', 'source.services_with_resources'] },
+  ] },
+  { name: 'schema & docs', desc: 'what the provider exposes and documents', panels: [
+    { keys: ['schema.resources', 'schema.data_sources', 'schema.ephemeral_resources', 'schema.list_resources', 'schema.actions', 'schema.functions'], stack: true },
+    { keys: ['source.docs_resources', 'source.docs_data_sources', 'source.docs_ephemeral', 'source.docs_list_resources', 'source.docs_actions', 'source.docs_functions', 'source.docs_guides'] },
+    { keys: ['schema.attributes', 'schema.blocks', 'schema.deprecated_attributes'] },
+    { keys: ['schema.attrs_required', 'schema.attrs_optional', 'schema.attrs_computed', 'schema.attrs_sensitive', 'schema.attrs_write_only'] },
+    { keys: ['schema.attrs_described_pct', 'schema.attrs_described'] },
+    { keys: ['schema.resource_attrs_max', 'schema.resource_attrs_median', 'schema.resource_attrs_mean', 'schema.max_depth'] },
+    { keys: ['schema.json_bytes', 'schema.gzip_bytes'] },
+    { keys: ['schema.migration_pct', 'schema.resources_with_migrations'] },
+  ] },
+  { name: 'size & dependencies', desc: 'the shipped binary, what is in it, and what it links', panels: [
+    { keys: ['binary.{plat}.zip_bytes', 'binary.{plat}.binary_bytes', 'binary.{plat}.compression_ratio'] },
+    { keys: ['binary.{plat}.section.text', 'binary.{plat}.section.rodata', 'binary.{plat}.section.pclntab'] },
+    { keys: ['binary.{plat}.funcs', 'binary.{plat}.packages'] },
+    { keys: ['binary.{plat}.dep_count', 'source.direct_deps', 'source.indirect_deps', 'source.go_sum_lines'] },
+    { keys: ['comp.{plat}.modules'] },
+    { keys: ['comp.{plat}.services'] },
+  ] },
+  { name: 'code & churn', desc: 'the tree, how fast it moves, and its debt', panels: [
+    { keys: ['source.go_nontest_lines', 'source.go_test_lines', 'source.vendor_go_lines'], hidden: ['source.vendor_go_lines'], stack: true },
+    { keys: ['source.go_files', 'source.go_test_files', 'source.test_funcs', 'source.acc_test_funcs'] },
+    { keys: ['source.commits', 'source.authors'] },
+    { keys: ['source.lines_added', 'source.lines_removed', 'source.files_changed'] },
+    { keys: ['source.changelog_features', 'source.changelog_enhancements', 'source.changelog_bug_fixes'], stack: true },
+    { keys: ['source.days_since_prev', 'source.release_lag_hours'] },
+    { keys: ['source.todos', 'source.nolint_directives'] },
+    { keys: ['source.resource_files_without_tests', 'source.deprecated_resource_files'] },
+  ] },
+];
+const viewPanelsFor = (prov, view) => {
+  const k = x => `${prov}:${x.replace('{plat}', platFor(prov))}`;
+  return view.panels.map(g => ({ keys: g.keys.map(k).filter(x => M[x]), hidden: (g.hidden || []).map(k).filter(x => M[x]), stack: !!g.stack, wide: false })).filter(g => g.keys.length);
+};
+// layout selector values: "default", "view:<name>" for a built-in view, anything else is a layout saved in this browser
+const VIEW_PREFIX = 'view:';
+const viewOf = n => n.startsWith(VIEW_PREFIX) ? VIEWS.find(v => v.name === n.slice(VIEW_PREFIX.length)) : undefined;
+const isBuiltin = n => n === 'default' || !!viewOf(n);
+const builtinGroupsFor = (n, prov) => viewOf(n) ? viewPanelsFor(prov, viewOf(n)) : defaultGroupsFor(prov);
+const builtinGroups = n => visible().flatMap(prov => builtinGroupsFor(n, prov));
 // a provider shown for the first time has no panels yet: it gets the default set rather than an empty grid
 function ensurePanels() {
-  for (const prov of visible()) if (!state.groups.some(g => g.keys.some(k => provOf(k) === prov))) state.groups.push(...defaultGroupsFor(prov));
+  const n = isBuiltin(layoutName) ? layoutName : 'default';
+  for (const prov of visible()) if (!state.groups.some(g => g.keys.some(k => provOf(k) === prov))) state.groups.push(...builtinGroupsFor(n, prov));
   syncSel();
 }
 const state = { groups: [], sel: [], right: [], view: 'panels', x: 'date', zero: '0', table: '0', colors: {}, from: '', to: '', cols: '2', dots: 'auto', mk: ['releases', 'majors', 'machine'], tip: 'current', p: PROVIDERS.includes('__TFPP_PROVIDER__') ? '__TFPP_PROVIDER__' : (PROVIDERS[0] || '') } // the page holding every provider opens on the first one listed in .tfpp.yml; "all" overlays them and is a choice in the selector;
@@ -1821,9 +1898,9 @@ const LAYOUT_KEY = 'tfpp.layouts';
 function loadLayouts() { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') || {}; } catch (e) { return {}; } }
 function storeLayouts(ls) { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(ls)); } catch (e) { /* ignore */ } }
 // which layout the page is showing; "default" is the built-in one. edited = current state differs from it
-let layoutName = 'default';
+let layoutName = 'default', layoutGuessed = false;
 function layoutEdited() {
-  if (layoutName === 'default') return serializeGroups(state.groups) !== serializeGroups(DEFAULT_GROUPS()) || Object.keys(state.pinned || {}).length > 0;
+  if (isBuiltin(layoutName)) return serializeGroups(state.groups) !== serializeGroups(builtinGroups(layoutName)) || Object.keys(state.pinned || {}).length > 0;
   const l = loadLayouts()[layoutName]; if (!l) return true;
   writeHash();
   return location.hash.slice(1) !== l.hash;
@@ -1831,30 +1908,40 @@ function layoutEdited() {
 function renderLayouts(selected) {
   if (selected) layoutName = selected;
   const ls = loadLayouts(), sel = $('#layoutSel');
-  if (!ls[layoutName] && layoutName !== 'default') layoutName = 'default';
+  if (!ls[layoutName] && !isBuiltin(layoutName)) layoutName = 'default';
+  // the layout is not part of the url, so a reloaded page showing a built-in view unchanged is recognised as that view
+  if (!layoutGuessed) {
+    layoutGuessed = true;
+    const cur = serializeGroups(state.groups);
+    const hit = VIEWS.find(v => serializeGroups(builtinGroups(VIEW_PREFIX + v.name)) === cur);
+    if (layoutName === 'default' && hit && cur !== serializeGroups(DEFAULT_GROUPS())) layoutName = VIEW_PREFIX + hit.name;
+  }
   const edited = layoutEdited();
-  const opt = n => `<option value="${esc(n)}">${esc(n)}${n === layoutName && edited ? ' (edited)' : ''}</option>`;
-  sel.innerHTML = opt('default') + Object.keys(ls).sort().map(opt).join('');
+  const opt = (n, label, title) => `<option value="${esc(n)}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}${n === layoutName && edited ? ' (edited)' : ''}</option>`;
+  const saved = Object.keys(ls).sort();
+  sel.innerHTML = `<optgroup label="built-in">${opt('default', 'default', 'the overview')}${VIEWS.map(v => opt(VIEW_PREFIX + v.name, v.name, v.desc)).join('')}</optgroup>` +
+    (saved.length ? `<optgroup label="saved in this browser">${saved.map(n => opt(n, n)).join('')}</optgroup>` : '');
   sel.value = layoutName;
-  $('#layoutSave').disabled = layoutName === 'default' || !edited;
-  $('#layoutDel').disabled = layoutName === 'default';
+  $('#layoutSave').disabled = isBuiltin(layoutName) || !edited;
+  $('#layoutDel').disabled = isBuiltin(layoutName);
 }
 function currentLayout(name) { writeHash(); return { tfpp: 'layout', name, saved: new Date().toISOString(), hash: location.hash.slice(1) }; }
 function applyLayout(l) { if (!l || typeof l.hash !== 'string') return; history.replaceState(null, '', '#' + l.hash); readHash(); update(); }
-function saveLayoutAs(name) { if (!name) return; const ls = loadLayouts(); ls[name] = currentLayout(name); storeLayouts(ls); renderLayouts(name); }
-$('#layoutSave').onclick = () => { if (layoutName !== 'default') saveLayoutAs(layoutName); };
-$('#layoutSaveAs').onclick = () => { const box = $('#layoutbox'); box.hidden = false; const inp = $('#layoutName'); inp.value = layoutName === 'default' ? '' : layoutName; inp.focus(); inp.select(); };
+function saveLayoutAs(name) { if (!name || isBuiltin(name)) return; const ls = loadLayouts(); ls[name] = currentLayout(name); storeLayouts(ls); renderLayouts(name); }
+$('#layoutSave').onclick = () => { if (!isBuiltin(layoutName)) saveLayoutAs(layoutName); };
+$('#layoutSaveAs').onclick = () => { const box = $('#layoutbox'); box.hidden = false; const inp = $('#layoutName'); inp.value = viewOf(layoutName) ? viewOf(layoutName).name : layoutName === 'default' ? '' : layoutName; inp.focus(); inp.select(); };
 $('#layoutCancel').onclick = () => { $('#layoutbox').hidden = true; };
 $('#layoutOk').onclick = () => { saveLayoutAs($('#layoutName').value.trim()); $('#layoutbox').hidden = true; };
 $('#layoutName').addEventListener('keydown', ev => { if (ev.key === 'Enter') $('#layoutOk').click(); if (ev.key === 'Escape') $('#layoutCancel').click(); });
 $('#layoutSel').onchange = () => {
   const n = $('#layoutSel').value;
-  if (n === 'default') { layoutName = 'default'; state.groups = DEFAULT_GROUPS(); state.colors = {}; state.pinned = {}; syncSel(); update(); return; }
+  // a built-in page replaces the panels and shows them as panels; range, axes and markers stay as they are
+  if (isBuiltin(n)) { layoutName = n; state.groups = builtinGroups(n); state.colors = {}; state.pinned = {}; state.view = 'panels'; syncSel(); update(); window.scrollTo(window.scrollX, 0); return; }
   const l = loadLayouts()[n]; if (l) { layoutName = n; applyLayout(l); }
 };
-$('#layoutDel').onclick = () => { const n = layoutName; if (n === 'default') return; const ls = loadLayouts(); delete ls[n]; storeLayouts(ls); layoutName = 'default'; renderLayouts(); };
+$('#layoutDel').onclick = () => { const n = layoutName; if (isBuiltin(n)) return; const ls = loadLayouts(); delete ls[n]; storeLayouts(ls); layoutName = 'default'; renderLayouts(); };
 $('#layoutDown').onclick = () => {
-  const name = layoutName.replace(/[^a-z0-9._-]+/gi, '-').toLowerCase();
+  const name = (viewOf(layoutName) ? viewOf(layoutName).name : layoutName).replace(/[^a-z0-9._-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase();
   const l = currentLayout(layoutName);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }));
