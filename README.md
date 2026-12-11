@@ -10,7 +10,7 @@ everything that can be measured for free from a release zip, the provider's git 
 
 | stage      | source            | cost        | records |
 |------------|-------------------|-------------|---------|
-| `download` | releases.hashicorp.com | network | release zips for each `--platforms` entry, extracted into `.cache/<provider>/binaries/<version>/<platform>/` |
+| `download` | releases.hashicorp.com | network | release zips for each `--platforms` entry into `.cache/<provider>/binaries/<version>/`; a stage that needs a binary extracts it into `<platform>/`, and once a release's stages ran the extracted binaries are removed again (`--keep-binaries` keeps them): an aws binary is four times its zip |
 | `binary`   | the zip + binary  | <1s         | compressed and uncompressed size, go version, linked modules and their versions, build settings, object-file sections (text, rodata, pclntab, ...), function and package counts, and text bytes attributed to every module, provider service package and large package (via the pclntab, which survives stripping) |
 | `startup`  | the native binary | ~2s         | time from exec to the go-plugin handshake line, no terraform involved, and what the launch cost the process: peak RSS, private memory (the peak memory footprint on macOS, anonymous RSS on Linux - unlike RSS it leaves out the pages of the program file, so it does not move just because the binary grew), CPU time and instructions retired; package init time, heap and allocations from `GODEBUG=inittrace=1` with the most expensive packages; and the go heap from `GODEBUG=gctrace=1`: collections before the handshake, the live heap once ready (a `GOGC=10` run) and roughly everything allocated on the way (the private memory of a `GOGC=off` run) |
 | `schema`   | terraform         | ~2s         | wall time of `terraform providers schema -json`, the provider's own peak RSS, private memory, CPU time and instructions while serving it (terraform launches the provider through a `tfpp _wrap` shim), schema json size, and counts of resources, data sources, ephemeral/list resources, actions, functions, attributes, blocks, deprecated attributes and nesting depth; required/optional/computed/sensitive/write-only/described attribute counts, resources with state migrations (schema version > 0), and the largest resources by attribute count |
@@ -45,8 +45,10 @@ make build
 open reports/azurerm/index.html
 ```
 
-The providers to profile are listed in `.tfpp.yml` (name and github repo); `tfpp run` without `--provider` loops
-over all of them, and so does the weekly pages workflow. The same file holds shared flag defaults keyed by flag name.
+The providers to profile are listed in `.tfpp.yml` (name, github repo, and optionally `sample`, the provider's own
+`--sample` when none is given: aws is profiled at every 8th release for the expensive stages, since building and
+unit testing one takes close to an hour); `tfpp run` without `--provider` loops over all of them, and so does the
+weekly pages workflow. The same file holds shared flag defaults keyed by flag name.
 Machine specific settings go in the gitignored `.tfpp.local.yml`, which is merged over it, e.g.
 `terraform: .cache/tools/terraform/terraform`; `TFPP_*` environment variables and flags override both.
 
@@ -54,8 +56,32 @@ The schema stage uses whatever `terraform` is on PATH unless `--terraform` point
 versions do not include ephemeral/list resources, actions or functions in `providers schema -json`, so for those
 counts use a current terraform; the version used is recorded with each result.
 
-Other providers work too: `tfpp -p aws run`, or add them to `.tfpp.yml`. The source stage's typed/untyped resource patterns are azurerm's, and
-report as zero elsewhere.
+`.tfpp.yml` lists azurerm, azuread and aws. Other providers work too (`tfpp -p google run`, or add them to the list),
+but the source stage only reads resources the way it knows how:
+
+- **azurerm and azuread** declare a resource as a plugin-sdk constructor or a typed sdk struct, so "typed" is the typed
+  sdk; the source stage also tracks their sdk families (go-azure-sdk, kermit, giovanni, track1), preflight (azurerm)
+  and the per-resource folder layout (azurerm from v5.10.0)
+- **aws** annotates each resource, data source, list resource, ephemeral and action with a comment its code generator
+  reads (`// @SDKResource("aws_vpc")`, `// @FrameworkResource(...)`, `// @Tags`, ...). Counting those matches the
+  schema exactly. For aws "typed" is terraform-plugin-framework and "untyped" plugin-sdk, and the sdk families are
+  aws-sdk-go v1 and v2. Identity is not counted from aws source, since not every identity was annotated when it was
+  introduced; the schema stage's identity coverage is exact for every provider
+- any other provider is read the azure way, which finds what follows the same conventions and nothing else
+
+The report only shows a provider the metrics that apply to it (`metricProviders` in `lib/report/metrics_providers.go`),
+under its own names where its terms differ (`providerLabels`), plus the metrics only it has. Each provider's
+`validate` scenario is `lib/stages/scenarios/<provider>.tf`.
+
+The build, test and pr-check stages need no containers: every provider gets its own build cache, GOPATH, tool
+directory and lint cache under `.cache/<provider>/`, the toolchain is the one the release's `.go-version` pins
+(`GOTOOLCHAIN`), and stages run one at a time. Makefiles that install their own toolchain are pointed at it
+(`GO_VER=go` for aws, whose `make test` otherwise installs `golang.org/dl` wrappers into `~/go` and `~/sdk`); the
+test stage puts that toolchain's `bin` first on `PATH`, since aws's `make test` starts with a gofmt check that the
+host's newer gofmt fails on older releases; and `TMPDIR` is pointed at the measured scratch directory along with
+`GOTMPDIR`, since aws moves its build scratch under `$TMPDIR` on macOS. From v6.27.0 to v6.66.0 that scratch is a
+hard-coded `/tmp/terraform-aws-build-<pid>` instead (its own `GOCACHE` included, 40GB and more for a full unit test
+run), which the scratch sampling picks up as well. A container would mean a linux VM on a mac, and timings incomparable with every other release.
 
 ## Report
 
@@ -135,7 +161,8 @@ ones; the trends still hold.
 ```
 .cache/<provider>/
   releases.json          release list from the github api
-  binaries/<version>/    zips and extracted binaries per platform (~550MB per azurerm release)
+  binaries/<version>/    release zips per platform (~100MB per azurerm release, ~300MB per aws release); binaries are
+                         extracted into <platform>/ while a release's stages run
   src/                   blobless partial clone, checked out at whichever tag was profiled last
   results/<version>.json everything recorded for that release
   schema/<version>/      terraform working dir, dev_overrides config, wrapper, gzipped schema json

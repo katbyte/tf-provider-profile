@@ -214,7 +214,7 @@ func listReleases(ctx context.Context, f *FlagData, p *provider.Provider) error 
 		return err
 	}
 	sampled := map[string]bool{}
-	for _, r := range provider.Sample(rels, f.Sample) {
+	for _, r := range provider.Sample(rels, f.sampleFor(p.Name)) {
 		sampled[r.Version] = true
 	}
 	store := results.NewStore(p)
@@ -249,7 +249,7 @@ func listReleases(ctx context.Context, f *FlagData, p *provider.Provider) error 
 		}
 		cout.Println()
 	}
-	cout.Printf("\n<gray>* = selected by --sample %d for the expensive stages (%s)</>\n", f.Sample, strings.Join(results.ExpensiveStages, ", "))
+	cout.Printf("\n<gray>* = selected by --sample %d for the expensive stages (%s)</>\n", f.sampleFor(p.Name), strings.Join(results.ExpensiveStages, ", "))
 	return nil
 }
 
@@ -274,9 +274,10 @@ func runProvider(ctx context.Context, f *FlagData, p *provider.Provider) error {
 		}
 	}
 
-	sampled := provider.Sample(rels, f.Sample)
+	sample := f.sampleFor(p.Name)
+	sampled := provider.Sample(rels, sample)
 	cout.Printf("profiling <cyan>%s</>: <yellow>%d</> releases (%s .. %s), stages %s, sampling every %d for %s (%d releases)\n",
-		p.Name, len(rels), rels[0].Version, rels[len(rels)-1].Version, strings.Join(f.Stages, ","), f.Sample, strings.Join(results.ExpensiveStages, ","), len(sampled))
+		p.Name, len(rels), rels[0].Version, rels[len(rels)-1].Version, strings.Join(f.Stages, ","), sample, strings.Join(results.ExpensiveStages, ","), len(sampled))
 
 	runner := &stages.Runner{
 		P:     p,
@@ -292,6 +293,7 @@ func runProvider(ctx context.Context, f *FlagData, p *provider.Provider) error {
 			Terraform:    f.Terraform,
 			GolangciLint: f.GolangciLint,
 			Timeout:      f.Timeout,
+			KeepBinaries: f.KeepBinaries,
 		},
 	}
 	return runner.Run(ctx, rels, sampled)

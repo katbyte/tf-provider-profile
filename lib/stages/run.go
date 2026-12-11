@@ -32,6 +32,7 @@ type Options struct {
 	Terraform    string   // terraform binary for the schema stage
 	GolangciLint string   // golangci-lint binary for the lint stage fallback
 	KeepZips     bool     // keep zips after extraction (needed for zip size; default true)
+	KeepBinaries bool     // keep extracted binaries once a release's stages ran; otherwise only the zips stay
 	Timeout      time.Duration
 }
 
@@ -101,6 +102,9 @@ func (r *Runner) Run(ctx context.Context, rels, sampled []provider.Release) erro
 			if err := r.Store.Save(res); err != nil {
 				return err
 			}
+		}
+		if !r.Opts.KeepBinaries {
+			r.pruneBinaries(rel.Version)
 		}
 	}
 

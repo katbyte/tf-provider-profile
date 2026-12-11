@@ -200,7 +200,10 @@ type SourceResult struct {
 	TotalFiles      int   `json:"total_files"`
 	TreeBytes       int64 `json:"tree_bytes"` // working tree size excluding .git
 
-	Services           int `json:"services"`
+	Services int `json:"services"`
+	// typed is the provider's newer way of writing a resource and untyped the older one: azurerm and azuread's typed
+	// sdk over plugin-sdk constructors, and for aws terraform-plugin-framework (@FrameworkResource) over plugin-sdk
+	// (@SDKResource). The service tallies below (fully typed, fully untyped) follow the same split
 	TypedResources     int `json:"typed_resources"`
 	TypedDataSources   int `json:"typed_data_sources"`
 	UntypedResources   int `json:"untyped_resources"`
@@ -227,6 +230,11 @@ type SourceResult struct {
 	// resource and data source files importing each sdk family, counted per family rather than per class: a file
 	// importing two families is counted under each, so these do not sum to the file total the way SDKByKind does
 	SDKUsage map[string]int `json:"sdk_usage,omitempty"`
+	// services with at least one resource or data source file importing each sdk family (aws: aws_sdk_go_v1, v2)
+	ServicesUsingSDK map[string]int `json:"services_using_sdk,omitempty"`
+	// aws declares everything with annotations its code generator reads (// @SDKResource("aws_x"), // @Tags, ...):
+	// how many resources, data sources, list resources, ephemerals and actions carry each one, keyed <kind>.<name>
+	Annotations map[string]int `json:"annotations,omitempty"`
 	// resource files declaring a resource identity (schema.ResourceIdentity or sdk.ResourceWithIdentity)
 	IdentityResourceFiles  int `json:"identity_resource_files"`
 	PreflightResourceFiles int `json:"preflight_resource_files,omitempty"` // resource files wired into internal/preflight

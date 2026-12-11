@@ -17,7 +17,9 @@ import (
 	"github.com/katbyte/tf-provider-profile/lib/provider"
 )
 
-// downloadAll fetches and extracts every missing release zip for every platform, with bounded concurrency.
+// downloadAll fetches every missing release zip for every platform, with bounded concurrency. Binaries are extracted
+// from the zips when a stage first needs one (binaryPath) and removed again once the release is done (pruneBinaries):
+// an aws binary is four times its zip, and keeping every release's would take more disk than the zips themselves.
 func (r *Runner) downloadAll(ctx context.Context, rels []provider.Release) error {
 	type job struct {
 		rel      provider.Release
@@ -26,13 +28,13 @@ func (r *Runner) downloadAll(ctx context.Context, rels []provider.Release) error
 	var jobs []job
 	for _, rel := range rels {
 		for _, p := range r.Opts.Platforms {
-			if _, err := r.binaryPath(rel.Version, p); err != nil {
+			if _, err := os.Stat(r.zipPath(rel.Version, p)); err != nil {
 				jobs = append(jobs, job{rel, p})
 			}
 		}
 	}
 	if len(jobs) == 0 {
-		cout.Printf("<white>==></> all release binaries already downloaded\n")
+		cout.Printf("<white>==></> all release zips already downloaded\n")
 		return nil
 	}
 	cout.Printf("<white>==></> downloading <yellow>%d</> release zips\n", len(jobs))
@@ -41,7 +43,7 @@ func (r *Runner) downloadAll(ctx context.Context, rels []provider.Release) error
 	sem := make(chan struct{}, conc)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	var firstErr error
+	failed := 0
 
 	for _, j := range jobs {
 		wg.Go(func() {
@@ -56,16 +58,19 @@ func (r *Runner) downloadAll(ctx context.Context, rels []provider.Release) error
 			defer mu.Unlock()
 			if err != nil {
 				cout.Printf("  <red>%s %s failed:</> %v\n", j.rel.Version, j.platform, err)
-				if firstErr == nil {
-					firstErr = err
-				}
+				failed++
 				return
 			}
 			cout.Printf("  %-9s %-13s %8s <gray>(%.1fs)</>\n", j.rel.Version, j.platform, humanBytes(size), time.Since(start).Seconds())
 		})
 	}
 	wg.Wait()
-	return firstErr
+	// a zip that will not download fails the stages that need it, for that release alone: a release can be tagged on
+	// github and never published to releases.hashicorp.com (aws v5.71.0), and the rest of the run has to go on
+	if failed > 0 {
+		cout.Printf("<yellow>note:</> %d zips could not be downloaded; the binary, startup, schema and validate stages of those releases will record it\n", failed)
+	}
+	return ctx.Err()
 }
 
 // zipPath is where a release zip is stored.
@@ -73,22 +78,53 @@ func (r *Runner) zipPath(version, platform string) string {
 	return filepath.Join(r.P.ReleaseDir(version), r.P.ZipName(version, platform))
 }
 
-// binaryPath locates the extracted provider executable for a release/platform.
+// binaryPath locates the extracted provider executable for a release/platform, extracting it from the release zip
+// first when it is not there.
 func (r *Runner) binaryPath(version, platform string) (string, error) {
 	dir := filepath.Join(r.P.ReleaseDir(version), platform)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return "", err
-	}
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasPrefix(e.Name(), r.P.BinaryName()) {
-			return filepath.Join(dir, e.Name()), nil
+	find := func() string {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasPrefix(e.Name(), r.P.BinaryName()) {
+				return filepath.Join(dir, e.Name())
+			}
 		}
+		return ""
 	}
-	return "", fmt.Errorf("no %s* executable in %s", r.P.BinaryName(), dir)
+	if bin := find(); bin != "" {
+		return bin, nil
+	}
+	zp := r.zipPath(version, platform)
+	if _, err := os.Stat(zp); err != nil {
+		return "", fmt.Errorf("no release zip for %s: it failed to download, or the release was never published to releases.hashicorp.com", platform)
+	}
+	if err := extractZip(zp, dir); err != nil {
+		return "", fmt.Errorf("extracting %s: %w", zp, err)
+	}
+	if bin := find(); bin != "" {
+		return bin, nil
+	}
+	return "", fmt.Errorf("no %s* executable in %s", r.P.BinaryName(), zp)
 }
 
-// download fetches one zip (if missing) and extracts it. Returns the zip size.
+// pruneBinaries removes the binaries extracted for a release, for each platform whose zip is still there to extract
+// them from again.
+func (r *Runner) pruneBinaries(version string) {
+	entries, err := os.ReadDir(r.P.ReleaseDir(version))
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		if _, err := os.Stat(r.zipPath(version, e.Name())); err == nil {
+			_ = os.RemoveAll(filepath.Join(r.P.ReleaseDir(version), e.Name()))
+		}
+	}
+}
+
+// download fetches one zip if it is missing. Returns the zip size.
 func (r *Runner) download(ctx context.Context, version, platform string) (int64, error) {
 	zp := r.zipPath(version, platform)
 	if err := os.MkdirAll(filepath.Dir(zp), 0o750); err != nil {
@@ -131,10 +167,6 @@ func (r *Runner) download(ctx context.Context, version, platform string) (int64,
 	st, err := os.Stat(zp)
 	if err != nil {
 		return 0, err
-	}
-
-	if err := extractZip(zp, filepath.Join(r.P.ReleaseDir(version), platform)); err != nil {
-		return 0, fmt.Errorf("extracting %s: %w", zp, err)
 	}
 	return st.Size(), nil
 }

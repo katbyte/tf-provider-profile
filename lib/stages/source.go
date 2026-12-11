@@ -67,6 +67,15 @@ var (
 // the directory under a service package that holds one package per resource in the per-resource folder layout
 const layoutResourcesDir = "resources"
 
+// the kinds a provider declares, as they key SourceResult.SDKByKind
+const (
+	kindResource   = "resource"
+	kindDataSource = "data_source"
+	kindList       = "list"
+	kindAction     = "action"
+	kindEphemeral  = "ephemeral"
+)
+
 // sdk family ids: the per-file class picks exactly one of these, while sdk_usage tallies each family a file imports
 const (
 	sdkGoAzure  = "go_azure_sdk"
@@ -123,7 +132,7 @@ func (r *Runner) sourceStage(ctx context.Context, res *results.Result) (string, 
 	src := r.P.SrcDir()
 	sr := &results.SourceResult{Commit: commit, ChangelogEntries: map[string]int{}}
 
-	if err := walkTree(src, sr); err != nil {
+	if err := walkTreeWith(src, sr, classifierFor(r.P, src, sr)); err != nil {
 		return "", err
 	}
 	if err := parseGoMod(src, sr); err != nil {
@@ -380,10 +389,24 @@ func (t *testIndex) covers(rel string) bool {
 
 // walkTree counts files and go lines, separating vendor and tests, and greps the service packages for resource
 // registration patterns.
+// treeClassifier reads the service packages for what a provider declares: resources, data sources and the rest, the
+// sdk they are written against, and per-service migration state. Everything else the walk counts (lines, files,
+// tests, nolint, todos) is the same for every provider, but how a resource is declared is not: azurerm and azuread
+// write constructors and typed sdk structs, aws annotates each one with a comment the code generator reads.
+type treeClassifier interface {
+	serviceFile(rel string, b []byte) // a non-test go file under internal/services or internal/service
+	testFile(rel string)              // a test file there
+	finish(sr *results.SourceResult)  // once the walk is done
+}
+
+// walkTree counts files and go lines, separating vendor and tests, and classifies the service packages the way
+// azurerm and azuread declare resources.
 func walkTree(src string, sr *results.SourceResult) error {
-	units := map[string]*serviceUnit{}
-	resourcePackages := map[string]bool{}
-	tests := &testIndex{files: map[string]bool{}, consolidated: map[string][]consolidatedTest{}}
+	return walkTreeWith(src, sr, newAzureClassifier(src, sr))
+}
+
+// walkTreeWith counts files and go lines, separating vendor and tests, and hands the service packages to c.
+func walkTreeWith(src string, sr *results.SourceResult, c treeClassifier) error {
 	if err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -425,7 +448,7 @@ func walkTree(src string, sr *results.SourceResult) error {
 		inServices := strings.HasPrefix(rel, filepath.Join("internal", "services")) || strings.HasPrefix(rel, filepath.Join("internal", "service"))
 		if strings.HasSuffix(path, "_test.go") {
 			if inServices {
-				tests.add(rel)
+				c.testFile(rel)
 			}
 			sr.GoTestFiles++
 			sr.GoTestLines += lines
@@ -436,42 +459,74 @@ func walkTree(src string, sr *results.SourceResult) error {
 		}
 
 		if inServices {
-			key, foldered := folderedUnit(rel)
-			u := units[key]
-			if u == nil {
-				u = &serviceUnit{path: filepath.Join(src, key), foldered: foldered}
-				if parts := strings.Split(rel, string(filepath.Separator)); len(parts) > 2 {
-					u.svc, u.direct = parts[2], len(parts) == 4
-				}
-				units[key] = u
-			}
-			if foldered {
-				resourcePackages[filepath.Dir(rel)] = true
-			}
-			u.add(b)
-
-			// these stay per file, which is what they have always counted: a resource split over several files in
-			// the folder layout is several files importing the sdk
-			if reImportLegacySDK.Match(b) {
-				sr.FilesImportingLegacySDK++
-			}
-			if reImportKermit.Match(b) {
-				sr.FilesImportingKermit++
-			}
-			if reImportGiovanni.Match(b) {
-				sr.FilesImportingGiovanni++
-			}
-			if reImportAutorest.Match(b) {
-				sr.FilesImportingAutorest++
-			}
-			if reImportGoAzure.Match(b) {
-				sr.FilesImportingGoAzureSDK++
-			}
+			c.serviceFile(rel, b)
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
+	c.finish(sr)
+	return nil
+}
+
+// azureClassifier is how azurerm and azuread declare resources: untyped constructors returning a plugin-sdk resource,
+// typed sdk structs, and from azurerm v5.10.0 one package per resource.
+type azureClassifier struct {
+	src              string
+	sr               *results.SourceResult
+	units            map[string]*serviceUnit
+	resourcePackages map[string]bool
+	tests            *testIndex
+}
+
+func newAzureClassifier(src string, sr *results.SourceResult) *azureClassifier {
+	return &azureClassifier{
+		src: src, sr: sr,
+		units:            map[string]*serviceUnit{},
+		resourcePackages: map[string]bool{},
+		tests:            &testIndex{files: map[string]bool{}, consolidated: map[string][]consolidatedTest{}},
+	}
+}
+
+func (a *azureClassifier) testFile(rel string) { a.tests.add(rel) }
+
+func (a *azureClassifier) serviceFile(rel string, b []byte) {
+	src, sr, units, resourcePackages := a.src, a.sr, a.units, a.resourcePackages
+	key, foldered := folderedUnit(rel)
+	u := units[key]
+	if u == nil {
+		u = &serviceUnit{path: filepath.Join(src, key), foldered: foldered}
+		if parts := strings.Split(rel, string(filepath.Separator)); len(parts) > 2 {
+			u.svc, u.direct = parts[2], len(parts) == 4
+		}
+		units[key] = u
+	}
+	if foldered {
+		resourcePackages[filepath.Dir(rel)] = true
+	}
+	u.add(b)
+
+	// these stay per file, which is what they have always counted: a resource split over several files in
+	// the folder layout is several files importing the sdk
+	if reImportLegacySDK.Match(b) {
+		sr.FilesImportingLegacySDK++
+	}
+	if reImportKermit.Match(b) {
+		sr.FilesImportingKermit++
+	}
+	if reImportGiovanni.Match(b) {
+		sr.FilesImportingGiovanni++
+	}
+	if reImportAutorest.Match(b) {
+		sr.FilesImportingAutorest++
+	}
+	if reImportGoAzure.Match(b) {
+		sr.FilesImportingGoAzureSDK++
+	}
+}
+
+func (a *azureClassifier) finish(sr *results.SourceResult) {
+	units, resourcePackages, tests := a.units, a.resourcePackages, a.tests
 	sr.ResourcePackages = len(resourcePackages)
 
 	// per service package: whether any untyped, legacy-sdk or flat-layout resource remains
@@ -542,11 +597,11 @@ func walkTree(src string, sr *results.SourceResult) error {
 			}
 		}
 		kinds := map[string]bool{
-			"resource":    u.untypedRes > 0 || u.typedRes,
-			"data_source": u.untypedDS > 0 || u.typedDS,
-			"list":        u.list,
-			"action":      u.action,
-			"ephemeral":   u.ephemeral,
+			kindResource:   u.untypedRes > 0 || u.typedRes,
+			kindDataSource: u.untypedDS > 0 || u.typedDS,
+			kindList:       u.list,
+			kindAction:     u.action,
+			kindEphemeral:  u.ephemeral,
 		}
 		for kind, ok := range kinds {
 			if !ok {
@@ -560,7 +615,7 @@ func walkTree(src string, sr *results.SourceResult) error {
 			}
 			sr.SDKByKind[kind][class]++
 		}
-		identity, preflight := kinds["resource"] && u.identity, kinds["resource"] && u.preflight
+		identity, preflight := kinds[kindResource] && u.identity, kinds[kindResource] && u.preflight
 		if identity {
 			sr.IdentityResourceFiles++
 		}
@@ -569,7 +624,7 @@ func walkTree(src string, sr *results.SourceResult) error {
 		}
 		// per-service tallies run here rather than in the resource-file branch above, because a list resource,
 		// action or ephemeral declares its own interface and so never passes that branch's test
-		framework := kinds["list"] || kinds["action"] || kinds["ephemeral"]
+		framework := kinds[kindList] || kinds[kindAction] || kinds[kindEphemeral]
 		if u.svc == "" || (!isResourceFile && !framework) {
 			continue
 		}
@@ -603,7 +658,7 @@ func walkTree(src string, sr *results.SourceResult) error {
 		}
 		// a service is only "complete" for identity, preflight or list resources once every one of its
 		// resources has one, which is the milestone worth counting
-		if kinds["resource"] {
+		if kinds[kindResource] {
 			st.resources++
 			if u.typedRes {
 				st.typed++
@@ -615,7 +670,7 @@ func walkTree(src string, sr *results.SourceResult) error {
 				st.preflight++
 			}
 		}
-		if kinds["list"] {
+		if kinds[kindList] {
 			st.lists++
 		}
 		if framework {
@@ -660,7 +715,6 @@ func walkTree(src string, sr *results.SourceResult) error {
 			sr.ServicesFullyGoAzureSDK++
 		}
 	}
-	return nil
 }
 
 func countLines(b []byte) (total, code int) {

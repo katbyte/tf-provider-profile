@@ -21,6 +21,9 @@ func (r *Runner) buildEnv(src string) []string {
 		"GOCACHE=" + r.P.GoCacheDir(),
 		"CGO_ENABLED=0",
 		"GOFLAGS=",
+		// aws's makefile runs go as $(GO_VER), go<.go-version> by default, and installs that with golang.org/dl into
+		// the user's GOPATH and ~/sdk when it is missing. GOTOOLCHAIN below already picks the release's toolchain
+		"GO_VER=go",
 	}
 	if _, err := os.Stat(filepath.Join(src, "vendor")); err == nil {
 		env = append(env, "GOFLAGS=-mod=vendor")
@@ -31,6 +34,24 @@ func (r *Runner) buildEnv(src string) []string {
 		}
 	}
 	return env
+}
+
+// toolchainEnv puts the release's own toolchain first on PATH for a provider's make targets, which call go's tools by
+// name: aws's `make test` starts with a gofmt check, and the host's newer gofmt formats some of an older release's code
+// differently, failing that check before a single test runs. GOTOOLCHAIN already gives go itself the release's
+// version; this gives gofmt, and anything else in GOROOT/bin, the same one. Run it after the toolchain is resolved
+// (go version), so the download notice is not mistaken for the path.
+func toolchainEnv(ctx context.Context, src string, env []string) ([]string, error) {
+	out, err := runCmd(ctx, src, env, "go", "env", "GOROOT")
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	goroot := strings.TrimSpace(lines[len(lines)-1])
+	if goroot == "" {
+		return nil, fmt.Errorf("go env GOROOT printed nothing in %s", src)
+	}
+	return append(slices.Clone(env), "PATH="+filepath.Join(goroot, "bin")+string(os.PathListSeparator)+os.Getenv("PATH")), nil
 }
 
 // buildStage times a clean build (isolated, emptied GOCACHE), a warm rebuild (effectively link time), and a

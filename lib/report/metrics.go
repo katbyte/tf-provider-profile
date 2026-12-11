@@ -181,21 +181,28 @@ func tfSupports(x *results.SchemaResult, minMinor int) bool {
 
 // sdkKindDefs breaks each kind of definition (resource, data source, list resource, action, ephemeral resource)
 // down by the sdk family the defining file imports.
-func sdkKindDefs() []def {
+func sdkKindDefs(provider string) []def {
 	kinds := []struct{ id, label string }{
 		{"resource", "Resources"}, {"data_source", "Data sources"}, {"list", "List resources"}, {"action", "Actions"}, {"ephemeral", "Ephemeral resources"},
 	}
-	classes := []struct{ id, label, upIs string }{
+	type class struct{ id, label, upIs string }
+	var classes []class
+	switch {
+	case slices.Contains(azureProviders, provider):
 		// the "both" id stays as it is: it keys the collected data and every saved layout that charts it
-		{"go_azure_sdk", "go-azure-sdk", "good"}, {"both", "modern + legacy SDKs", "bad"}, {"kermit", "kermit", "bad"}, {"giovanni", "giovanni", "bad"}, {"track1", "azure-sdk-for-go (track1)", "bad"}, {"none", "neither SDK", "neutral"},
+		classes = []class{{"go_azure_sdk", "go-azure-sdk", "good"}, {"both", "modern + legacy SDKs", "bad"}, {"kermit", "kermit", "bad"}, {"giovanni", "giovanni", "bad"}, {"track1", "azure-sdk-for-go (track1)", "bad"}, {"none", "neither SDK", "neutral"}}
+	case provider == providerAWS:
+		classes = []class{{"aws_sdk_go_v2", "aws-sdk-go-v2", "good"}, {"both", "aws-sdk-go v1 + v2", "bad"}, {"aws_sdk_go_v1", "aws-sdk-go v1", "bad"}, {"none", "neither SDK", "neutral"}}
+	default:
+		return nil
 	}
 	defs := make([]def, 0, len(kinds)*len(classes)+8)
 	// share of resource + data source files on each sdk family, of those importing any family
 	total := func(x *results.SourceResult) int {
 		n := 0
 		for _, k := range []string{"resource", "data_source"} {
-			for _, c := range []string{"go_azure_sdk", "both", "kermit", "giovanni", "track1"} {
-				n += x.SDKByKind[k][c]
+			for _, c := range classes[:len(classes)-1] {
+				n += x.SDKByKind[k][c.id]
 			}
 		}
 		return n
@@ -1050,9 +1057,9 @@ func upIs(d def) string {
 	}
 	if strings.HasPrefix(d.key, "source.sdk.") || strings.HasPrefix(d.key, "source.sdk_pct.") || strings.HasPrefix(d.key, "source.sdk_count.") || strings.HasPrefix(d.key, "source.sdk_usage.") {
 		switch {
-		case strings.HasSuffix(d.key, ".kermit"), strings.HasSuffix(d.key, ".giovanni"), strings.HasSuffix(d.key, ".track1"), strings.HasSuffix(d.key, ".both"):
+		case strings.HasSuffix(d.key, ".kermit"), strings.HasSuffix(d.key, ".giovanni"), strings.HasSuffix(d.key, ".track1"), strings.HasSuffix(d.key, ".both"), strings.HasSuffix(d.key, ".aws_sdk_go_v1"):
 			return "bad"
-		case strings.HasSuffix(d.key, ".go_azure_sdk"):
+		case strings.HasSuffix(d.key, ".go_azure_sdk"), strings.HasSuffix(d.key, ".aws_sdk_go_v2"):
 			return "good"
 		}
 		return "neutral"
@@ -1076,7 +1083,7 @@ func upIs(d def) string {
 		"schema.attrs_described", "schema.attrs_described_pct", "source.services_fully_typed", "source.services_fully_typed_pct",
 		"source.services_fully_go_azure_sdk", "source.services_fully_go_azure_sdk_pct",
 		"source.services_fully_identity", "source.services_fully_preflight", "source.services_fully_list", "source.services_using_framework",
-		"source.layout_foldered", "source.layout_foldered_pct", "source.layout_services":
+		"source.layout_foldered", "source.layout_foldered_pct", "source.layout_services", "source.tagged_resources", "source.tagged_resources_pct":
 		return "good"
 	}
 	return "neutral"
@@ -1106,14 +1113,24 @@ func platforms(all []*results.Result, native string) []string {
 	return out
 }
 
-func buildMetrics(all []*results.Result, plats []string) []Metric {
+func buildMetrics(provider string, all []*results.Result, plats []string) []Metric {
 	defs := make([]def, 0, 15*len(plats)+80)
 	for _, p := range plats {
 		defs = append(defs, binaryDefs(p)...)
 	}
 	defs = append(defs, fixedDefs()...)
 	defs = append(defs, runtimeDefs()...)
-	defs = append(defs, sdkKindDefs()...)
+	// the shared metrics a provider does not have are dropped, the rest take its own names, and its own are added
+	defs = slices.DeleteFunc(defs, func(d def) bool { return !appliesTo(d.key, provider) })
+	for i := range defs {
+		if l, ok := providerLabels[provider][defs[i].key]; ok {
+			defs[i].label, defs[i].desc = l[0], cmp.Or(l[1], defs[i].desc)
+		}
+	}
+	defs = append(defs, sdkKindDefs(provider)...)
+	if provider == providerAWS {
+		defs = append(defs, awsDefs()...)
+	}
 
 	// the folder layout series would be flat zeroes for a provider that never adopted the layout
 	layoutSeen := slices.ContainsFunc(all, func(r *results.Result) bool { return r.Source != nil && r.Source.ResourceFilesFoldered > 0 })

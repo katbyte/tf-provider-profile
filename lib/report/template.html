@@ -339,10 +339,11 @@ const defaultGroupsFor = prov => {
     { keys: ['schema.attrs_described_pct', 'schema.attrs_described'] }, // documentation: share left, count right
     { keys: ['schema.list_coverage_pct', 'schema.identity_coverage_pct', 'schema.list_resources', 'schema.identity_resources'] }, // percent left, counts right
     // preflight validation, opt-in via the enhanced_validation features block, so far wired into a handful of resources
-    { keys: ['source.preflight_resource_files'] },
+    // provider-specific opt-ins: azurerm's preflight validation, aws's transparent tagging
+    { keys: ['source.preflight_resource_files', 'source.tagged_resources'] },
     // sdk migration as a countdown: the share still on a legacy client left, what is left to migrate right, per
     // family and in total. the per-family counts include mixed files, so they are what is actually outstanding
-    { keys: ['source.sdk_remaining_pct', 'source.sdk_remaining', 'source.sdk_usage.kermit', 'source.sdk_usage.giovanni', 'source.sdk_usage.track1'] },
+    { keys: ['source.sdk_remaining_pct', 'source.sdk_remaining', 'source.sdk_usage.kermit', 'source.sdk_usage.giovanni', 'source.sdk_usage.track1', 'source.sdk_usage.aws_sdk_go_v1'] },
     // typed migration progress: shares left, typed counts right (untyped counts there too, hidden until clicked)
     { keys: ['source.typed_pct', 'source.typed_resource_pct', 'source.typed_data_source_pct', 'source.typed_resources', 'source.typed_data_sources', 'source.untyped_resources', 'source.untyped_data_sources'], hidden: ['source.untyped_resources', 'source.untyped_data_sources'] },
     // the last six sit as three rows of the two-column grid: lines beside what is shipped, what a running provider
@@ -391,14 +392,15 @@ const VIEWS = [
     { keys: ['build.local_binary_bytes', 'build.stripped_binary_bytes', 'binary.{plat}.binary_bytes'] },
     { keys: ['prcheck.gate_failed', 'test.failures', 'build.stage_failed', 'test.stage_failed', 'lint.stage_failed', 'lint.issues'] },
   ] },
-  { name: 'migration status', desc: 'sdk, typed, list, identity, preflight and folder layout: shares left, counts right', panels: [
-    { keys: ['source.sdk_remaining_pct', 'source.sdk_remaining', 'source.sdk_usage.kermit', 'source.sdk_usage.giovanni', 'source.sdk_usage.track1'] },
+  { name: 'migration status', desc: 'sdk, typed (aws: framework), list, identity, preflight, tagging and folder layout: shares left, counts right', panels: [
+    { keys: ['source.sdk_remaining_pct', 'source.sdk_remaining', 'source.sdk_usage.kermit', 'source.sdk_usage.giovanni', 'source.sdk_usage.track1', 'source.sdk_usage.aws_sdk_go_v1'] },
     { keys: ['source.services_fully_go_azure_sdk_pct', 'source.services_using_legacy', 'source.services_using_kermit', 'source.services_using_giovanni', 'source.services_using_track1'] },
     { keys: ['source.typed_pct', 'source.typed_resource_pct', 'source.typed_data_source_pct', 'source.typed_resources', 'source.typed_data_sources'] },
     { keys: ['source.services_fully_typed_pct', 'source.services_fully_typed', 'source.services_fully_untyped'] },
-    { keys: ['schema.list_coverage_pct', 'schema.identity_coverage_pct', 'schema.list_resources', 'schema.identity_resources'] },
-    { keys: ['source.preflight_resource_files', 'source.identity_resource_files', 'source.services_fully_preflight', 'source.services_fully_identity', 'source.services_fully_list'] },
-    { keys: ['source.layout_foldered_pct', 'source.layout_foldered', 'source.layout_flat'] },
+    { keys: ['schema.list_coverage_pct', 'schema.identity_coverage_pct', 'schema.list_resources', 'schema.identity_resources', 'source.list_framework', 'source.list_sdk'] },
+    { keys: ['source.preflight_resource_files', 'source.identity_resource_files', 'source.region_annotated', 'source.services_fully_preflight', 'source.services_fully_identity', 'source.services_fully_list'] },
+    // azurerm's folder layout; aws has no such move, its transparent tagging sits here instead
+    { keys: ['source.layout_foldered_pct', 'source.layout_foldered', 'source.layout_flat', 'source.tagged_resources_pct', 'source.tagged_resources'] },
     { keys: ['source.layout_packages', 'source.layout_services', 'source.services_using_framework', 'source.services_with_resources'] },
   ] },
   { name: 'schema & docs', desc: 'what the provider exposes and documents', panels: [
@@ -1296,14 +1298,16 @@ const PRESETS = [
   { name: 'coverage', desc: 'list + identity % and counts', panels: [{ keys: ['schema.list_coverage_pct', 'schema.identity_coverage_pct', 'schema.list_resources', 'schema.identity_resources'] }] },
   { name: 'schema', desc: 'attrs + json', keys: ['schema.attributes', 'schema.blocks', 'schema.json_bytes'] },
   { name: 'source', desc: 'lines + files, stacked', stack: true, keys: ['source.go_code_lines', 'source.go_test_lines', 'source.vendor_go_lines', 'source.go_files', 'source.go_test_files', 'source.vendor_go_files'] },
-  { name: 'typed migration', desc: 'typed vs untyped, stacked', stack: true, keys: ['source.typed_resources', 'source.untyped_resources', 'source.typed_resource_pct', 'source.typed_data_sources', 'source.untyped_data_sources'] },
+  { name: 'typed migration', desc: 'typed (aws: framework) vs untyped, stacked', stack: true, keys: ['source.typed_resources', 'source.untyped_resources', 'source.typed_resource_pct', 'source.typed_data_sources', 'source.untyped_data_sources'] },
   { name: 'folder layout', desc: 'flat vs per-resource packages', panels: [{ stack: true, keys: ['source.layout_foldered', 'source.layout_flat'] }, { keys: ['source.layout_foldered_pct'] }, { keys: ['source.layout_packages', 'binary.{plat}.packages', 'source.layout_services'] }] },
   { name: 'churn', desc: 'per release', keys: ['source.commits', 'source.files_changed', 'source.lines_added', 'source.lines_removed', 'source.changelog_total'] },
   { name: 'build & lint', desc: 'sampled', keys: ['build.clean_build_s', 'build.warm_build_s', 'build.local_binary_bytes', 'lint.duration_s', 'lint.issues'] },
   { name: 'build cost', desc: 'disk, memory, cpu, edit loop', panels: [{ keys: ['build.disk_bytes', 'build.gocache_bytes', 'build.tmp_peak_bytes', 'test.disk_bytes', 'test.tmp_peak_bytes', 'prcheck.disk_bytes'] }, { keys: ['build.clean_max_rss_bytes', 'build.link_max_rss_bytes', 'test.max_rss_bytes', 'prcheck.max_rss_bytes'] }, { keys: ['build.clean_build_s', 'build.clean_cpu_s', 'build.warm_build_s', 'build.incremental_build_s', 'build.incremental_compile_s'] }, { keys: ['test.duration_s', 'test.cpu_s', 'prcheck.duration_s', 'prcheck.cpu_s'] }] },
-  { name: 'sdk coverage', desc: '% left, counts right', panels: [{ keys: ['source.sdk_pct.go_azure_sdk', 'source.sdk_pct.both', 'source.sdk_pct.kermit', 'source.sdk_pct.track1', 'source.sdk_count.go_azure_sdk', 'source.sdk_count.both', 'source.sdk_count.kermit', 'source.sdk_count.track1'] }] },
+  // the sdk families differ by provider (azure: go-azure-sdk and its legacy clients, aws: aws-sdk-go v2 and v1); a
+  // provider only has its own, so listing both charts whichever it has
+  { name: 'sdk coverage', desc: '% left, counts right', panels: [{ keys: ['source.sdk_pct.go_azure_sdk', 'source.sdk_pct.both', 'source.sdk_pct.kermit', 'source.sdk_pct.track1', 'source.sdk_pct.aws_sdk_go_v2', 'source.sdk_pct.aws_sdk_go_v1', 'source.sdk_count.go_azure_sdk', 'source.sdk_count.both', 'source.sdk_count.kermit', 'source.sdk_count.track1', 'source.sdk_count.aws_sdk_go_v2', 'source.sdk_count.aws_sdk_go_v1'] }] },
   { name: 'typed coverage', desc: '% left, counts right', panels: [{ keys: ['source.typed_pct', 'source.typed_resource_pct', 'source.typed_data_source_pct', 'source.typed_resources', 'source.typed_data_sources', 'source.untyped_resources', 'source.untyped_data_sources'] }] },
-  { name: 'go-azure-sdk migration', desc: 'by kind and sdk, stacked', panels: ['resource', 'data_source', 'list', 'action', 'ephemeral'].map(kind => ({ stack: true, keys: ['go_azure_sdk', 'both', 'kermit', 'track1', 'none'].map(c => `source.sdk.${kind}.${c}`) })) },
+  { name: 'sdk migration', desc: 'by kind and sdk, stacked', panels: ['resource', 'data_source', 'list', 'action', 'ephemeral'].map(kind => ({ stack: true, keys: ['go_azure_sdk', 'aws_sdk_go_v2', 'both', 'kermit', 'track1', 'aws_sdk_go_v1', 'none'].map(c => `source.sdk.${kind}.${c}`) })) },
   { name: 'composition', desc: 'stacked charts', keys: ['modules', 'services', 'sections', 'movers'].map(k => `comp.{plat}.${k}`) },
 ];
 // a preset's concrete keys depend on which providers are visible

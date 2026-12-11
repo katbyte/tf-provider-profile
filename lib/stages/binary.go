@@ -118,7 +118,8 @@ func (r *Runner) analyseBinary(version, platform string) (*results.BinaryResult,
 		}
 		return "(unmatched)"
 	}
-	servicePrefix := bi.Main.Path + "/internal/services/"
+	// azurerm and azuread keep a package per service under internal/services, aws under internal/service
+	servicePrefixes := []string{bi.Main.Path + "/internal/services/", bi.Main.Path + "/internal/service/"}
 
 	pkgs := map[string]int64{}
 	for _, fn := range tab.Funcs {
@@ -130,9 +131,12 @@ func (r *Runner) analyseBinary(version, platform string) (*results.BinaryResult,
 		br.TextAttributed += sz
 		pkgs[pkg] += sz
 		br.TextByModule[modOf(pkg)] += sz
-		if rest, ok := strings.CutPrefix(pkg, servicePrefix); ok {
-			svc, _, _ := strings.Cut(rest, "/")
-			br.TextByService[svc] += sz
+		for _, prefix := range servicePrefixes {
+			if rest, ok := strings.CutPrefix(pkg, prefix); ok {
+				svc, _, _ := strings.Cut(rest, "/")
+				br.TextByService[svc] += sz
+				break
+			}
 		}
 	}
 	br.Funcs = len(tab.Funcs)

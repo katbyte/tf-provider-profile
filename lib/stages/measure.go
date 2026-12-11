@@ -15,7 +15,28 @@ type measured struct {
 	WallS   float64
 	CPUS    float64 // user + system cpu of the command and every child it waited for: the work done, however many cores shared it
 	MaxRSS  int64   // largest peak rss of any single process in the tree: the compile of the biggest package, or the link
-	TmpPeak int64   // peak size of go's scratch directory (GOTMPDIR) while the command ran
+	TmpPeak int64   // peak size of go's scratch directory (GOTMPDIR), and any scratch the makefile made itself, while the command ran
+}
+
+// providerScratch are scratch directories a provider's makefile makes for itself outside GOTMPDIR and TMPDIR, sampled
+// along with them: aws's `make test` on macOS keeps its own GOCACHE and GOTMPDIR in /tmp/terraform-aws-build-<pid> from
+// v6.27.0 to v6.66.0 (v6.67.0 moved it under $TMPDIR, which already is the measured scratch), and that is 40GB and more of test
+// binaries and build cache that would otherwise go unrecorded.
+var providerScratch = []string{"/tmp/terraform-aws-build-*"}
+
+// scratchSize is the size of the measured scratch directory and of any provider scratch directory that was not
+// there before the command started (one left by an interrupted run is not this run's).
+func scratchSize(tmp string, before map[string]bool) int64 {
+	n := dirSize(tmp)
+	for _, g := range providerScratch {
+		ms, _ := filepath.Glob(g)
+		for _, d := range ms {
+			if !before[d] {
+				n += dirSize(d)
+			}
+		}
+	}
+	return n
 }
 
 // measure runs a go-driven command (go build, go test, make test, make pr-check) and records its cpu time, the
@@ -34,7 +55,17 @@ func (r *Runner) measure(ctx context.Context, dir string, env []string, name str
 
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(append(os.Environ(), env...), "GOTMPDIR="+tmp)
+	// TMPDIR as well: aws's makefile moves GOTMPDIR under $TMPDIR on macOS, and test binaries write their own temp
+	// files there, both of which are scratch disk the command needs
+	cmd.Env = append(append(os.Environ(), env...), "GOTMPDIR="+tmp, "TMPDIR="+tmp)
+
+	before := map[string]bool{}
+	for _, g := range providerScratch {
+		ms, _ := filepath.Glob(g)
+		for _, d := range ms {
+			before[d] = true
+		}
+	}
 
 	var m measured
 	stop, done := make(chan struct{}), make(chan struct{})
@@ -47,7 +78,7 @@ func (r *Runner) measure(ctx context.Context, dir string, env []string, name str
 			case <-stop:
 				return
 			case <-tick.C:
-				m.TmpPeak = max(m.TmpPeak, dirSize(tmp))
+				m.TmpPeak = max(m.TmpPeak, scratchSize(tmp, before))
 			}
 		}
 	}()

@@ -43,6 +43,10 @@ func (r *Runner) testStage(ctx context.Context, res *results.Result) (string, er
 	if _, err := runCmd(ctx, src, env, "go", "clean", "-cache"); err != nil {
 		return "", err
 	}
+	env, err := toolchainEnv(ctx, src, env)
+	if err != nil {
+		return "", err
+	}
 
 	timeout := r.Opts.Timeout
 	if timeout <= 0 {

@@ -21,6 +21,9 @@ import (
 type ProviderSpec struct {
 	Name string `mapstructure:"name"`
 	Repo string `mapstructure:"repo"`
+	// Sample is this provider's --sample when none is given: aws takes close to an hour per release to build and unit
+	// test where azurerm takes ten minutes, so it is sampled more thinly
+	Sample int `mapstructure:"sample"`
 }
 
 type FlagData struct {
@@ -46,6 +49,9 @@ type FlagData struct {
 	Timeout      time.Duration `mapstructure:"timeout"`
 	FullClone    bool          `mapstructure:"full-clone"`
 	NoReport     bool          `mapstructure:"no-report"`
+	KeepBinaries bool          `mapstructure:"keep-binaries"`
+
+	sampleSet bool // --sample (or TFPP_SAMPLE, or a top-level sample: in .tfpp.yml) was given, which beats a provider's own
 
 	GitHubToken  string `mapstructure:"token-gh"`
 	GitHubAPIURL string `mapstructure:"github-api-url"`
@@ -75,6 +81,7 @@ func configureFlags(root *cobra.Command) error {
 	pflags.Duration("timeout", 0, "per-command timeout for timing stages (0 = stage default)")
 	pflags.Bool("full-clone", false, "clone the full repository instead of a blobless partial clone")
 	pflags.Bool("no-report", false, "do not regenerate the report after a run")
+	pflags.Bool("keep-binaries", false, "keep each release's extracted binaries after its stages ran (by default only the zips are kept and binaries are re-extracted when a stage needs them)")
 
 	pflags.String("token-gh", "", "github token for the releases api (consider exporting GITHUB_TOKEN instead)")
 	pflags.String("github-api-url", "", "override the GitHub API base URL")
@@ -107,6 +114,7 @@ func configureFlags(root *cobra.Command) error {
 		"timeout":        "TFPP_TIMEOUT",
 		"full-clone":     "TFPP_FULL_CLONE",
 		"no-report":      "",
+		"keep-binaries":  "TFPP_KEEP_BINARIES",
 		"token-gh":       "GITHUB_TOKEN",
 		"github-api-url": "TFPP_GITHUB_API_URL",
 		"verbose":        "",
@@ -167,6 +175,7 @@ func GetFlags() *FlagData {
 		f.Since = since.UTC()
 	}
 
+	f.sampleSet = viper.IsSet("sample")
 	f.Platforms = dedupe(f.Platforms)
 	f.Stages = dedupe(f.Stages)
 	if f.Sample < 1 {
@@ -186,6 +195,18 @@ func dedupe(in []string) []string {
 		}
 	}
 	return out
+}
+
+// sampleFor is the --sample to use for a provider: the one given if any, else the provider's own from .tfpp.yml, else 1.
+func (f *FlagData) sampleFor(name string) int {
+	if !f.sampleSet {
+		for _, s := range f.Providers {
+			if s.Name == name && s.Sample > 0 {
+				return s.Sample
+			}
+		}
+	}
+	return f.Sample
 }
 
 // providers returns the providers a command acts on: the one named by --provider (its repo from --repo, else from the

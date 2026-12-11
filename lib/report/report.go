@@ -125,7 +125,7 @@ func build(p *provider.Provider, all []*results.Result) data {
 		Native:      native,
 		Platforms:   plats,
 		Groups:      groups,
-		Metrics:     buildMetrics(all, plats),
+		Metrics:     buildMetrics(p.Name, all, plats),
 		Composition: map[string]map[string]Composition{},
 	}
 

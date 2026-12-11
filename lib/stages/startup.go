@@ -46,6 +46,12 @@ func (r *Runner) startupStage(ctx context.Context, res *results.Result) (string,
 		return "", fmt.Errorf("native (%s) binary not downloaded: %w", native, err)
 	}
 
+	// one launch untimed first: the binary was most likely just extracted from its zip, and macOS checks a new
+	// executable on its first run, which takes a couple of seconds and would otherwise land in the first sample
+	if _, err := launchToHandshake(ctx, bin, r.Opts.Timeout); err != nil {
+		return "", err
+	}
+
 	runs := max(r.Opts.Runs, 1)
 	var times, rss, private, cpu, instructions []float64
 	var proto string
