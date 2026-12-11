@@ -21,6 +21,7 @@ const (
 	StageBinary   = "binary"
 	StageStartup  = "startup"
 	StageSchema   = "schema"
+	StageValidate = "validate"
 	StageSource   = "source"
 	StageBuild    = "build"
 	StageTest     = "test"
@@ -29,7 +30,7 @@ const (
 )
 
 // AllStages lists every stage in run order.
-var AllStages = []string{StageDownload, StageBinary, StageStartup, StageSchema, StageSource, StageBuild, StageTest, StageLint, StagePRCheck}
+var AllStages = []string{StageDownload, StageBinary, StageStartup, StageSchema, StageValidate, StageSource, StageBuild, StageTest, StageLint, StagePRCheck}
 
 // ExpensiveStages are the stages sampled by --sample.
 var ExpensiveStages = []string{StageBuild, StageTest, StageLint, StagePRCheck}
@@ -78,6 +79,19 @@ type StartupResult struct {
 	InitHeapBytes int64       `json:"init_heap_bytes,omitempty"` // bytes allocated during package init
 	InitAllocs    int64       `json:"init_allocs,omitempty"`     // allocations during package init
 	InitTop       []InitEntry `json:"init_top,omitempty"`        // the most expensive package inits
+
+	// what the launch cost the process, medians across the handshake runs. private memory is the pages only this
+	// process holds (the peak memory footprint on macos, anonymous rss on linux): unlike rss it leaves out the pages
+	// of the program file, so a binary that merely grew does not move it
+	PrivateBytes int64   `json:"private_bytes,omitempty"`
+	CPUMs        float64 `json:"cpu_ms,omitempty"`       // user + system cpu up to the handshake
+	Instructions int64   `json:"instructions,omitempty"` // instructions retired up to the handshake (macos only), far steadier than cpu time
+
+	// the go heap at the handshake, from GODEBUG=gctrace=1. the runtime reports whole megabytes
+	GCCycles         int   `json:"gc_cycles,omitempty"`          // collections before the handshake with the release's own gc settings
+	HeapLiveBytes    int64 `json:"heap_live_bytes,omitempty"`    // live heap after the last collection of a GOGC=10 run: what the provider holds once ready
+	NoGCPrivateBytes int64 `json:"nogc_private_bytes,omitempty"` // private memory of a GOGC=off run: roughly everything allocated on the way, plus the runtime
+	NoGCCycles       int   `json:"nogc_gc_cycles,omitempty"`     // collections in that run; above zero means the provider sets its own gc percent and the figure above undercounts
 }
 
 // InitEntry is one package's init cost.
@@ -101,20 +115,25 @@ type SchemaResult struct {
 	WallMinMs           float64 `json:"wall_min_ms"`
 	WallMedMs           float64 `json:"wall_med_ms"`
 	ProviderMaxRSSBytes int64   `json:"provider_max_rss_bytes"` // max across runs
-	JSONBytes           int64   `json:"json_bytes"`
-	GzipBytes           int64   `json:"gzip_bytes"`
-	Resources           int     `json:"resources"`
-	DataSources         int     `json:"data_sources"`
-	EphemeralResources  int     `json:"ephemeral_resources"`
-	ListResources       int     `json:"list_resources"`
-	Actions             int     `json:"actions"`
-	Functions           int     `json:"functions"`
-	IdentityResources   int     `json:"identity_resources"` // resources with a resource identity schema
-	Attributes          int     `json:"attributes"`         // across resources + data sources, nested included
-	Blocks              int     `json:"blocks"`
-	DeprecatedAttrs     int     `json:"deprecated_attributes"`
-	MaxDepth            int     `json:"max_depth"`
-	ProviderAttributes  int     `json:"provider_attributes"`
+	// the provider process serving the schema, medians across runs: peak private memory (see StartupResult), cpu and
+	// instructions over its whole life
+	ProviderPrivateBytes int64   `json:"provider_private_bytes,omitempty"`
+	ProviderCPUMs        float64 `json:"provider_cpu_ms,omitempty"`
+	ProviderInstructions int64   `json:"provider_instructions,omitempty"`
+	JSONBytes            int64   `json:"json_bytes"`
+	GzipBytes            int64   `json:"gzip_bytes"`
+	Resources            int     `json:"resources"`
+	DataSources          int     `json:"data_sources"`
+	EphemeralResources   int     `json:"ephemeral_resources"`
+	ListResources        int     `json:"list_resources"`
+	Actions              int     `json:"actions"`
+	Functions            int     `json:"functions"`
+	IdentityResources    int     `json:"identity_resources"` // resources with a resource identity schema
+	Attributes           int     `json:"attributes"`         // across resources + data sources, nested included
+	Blocks               int     `json:"blocks"`
+	DeprecatedAttrs      int     `json:"deprecated_attributes"`
+	MaxDepth             int     `json:"max_depth"`
+	ProviderAttributes   int     `json:"provider_attributes"`
 
 	// attribute flags across resource and data source schemas, nested included
 	AttrsRequired  int `json:"attrs_required,omitempty"`
@@ -129,6 +148,39 @@ type SchemaResult struct {
 	ResourceAttrsMax    int          `json:"resource_attrs_max,omitempty"`
 	ResourceAttrsMedian int          `json:"resource_attrs_median,omitempty"`
 	LargestResources    []NamedCount `json:"largest_resources,omitempty"`
+}
+
+// ProcessCost is what one provider process cost over its life.
+type ProcessCost struct {
+	MaxRSSBytes  int64   `json:"max_rss_bytes"`
+	PrivateBytes int64   `json:"private_bytes"` // peak private memory: memory footprint on macos, anonymous rss on linux
+	CPUMs        float64 `json:"cpu_ms"`        // user + system
+	Instructions int64   `json:"instructions,omitempty"`
+}
+
+// ValidateResult measures `terraform validate` of a small configuration with several aliased provider blocks.
+// Terraform starts one provider process to read the schema and another per provider block, so this is where the cost
+// of a block shows: whether its process is sent the full schema, and what it holds either way.
+type ValidateResult struct {
+	Platform         string  `json:"platform"`
+	TerraformVersion string  `json:"terraform_version"`
+	Scenario         string  `json:"scenario"` // short hash of the configuration, so numbers from different scenarios are not compared
+	ProviderBlocks   int     `json:"provider_blocks"`
+	Runs             int     `json:"runs"`
+	WallMinMs        float64 `json:"wall_min_ms"`
+	WallMedMs        float64 `json:"wall_med_ms"`
+
+	Processes       int `json:"processes"`        // provider processes terraform launched in one run
+	SchemaProcesses int `json:"schema_processes"` // of those, how many were sent GetProviderSchema
+
+	// medians across runs. Total sums every process of a run (the peaks overlap, the block processes run together)
+	Total ProcessCost `json:"total"`
+	// the process with the largest private memory among those sent GetProviderSchema, and the mean of the ones that
+	// were not: a provider block's own process
+	SchemaProcess *ProcessCost `json:"schema_process,omitempty"`
+	BlockProcess  *ProcessCost `json:"block_process,omitempty"`
+	// requests one block process received, by rpc, from the first run
+	BlockRPCs map[string]int `json:"block_rpcs,omitempty"`
 }
 
 // SourceResult is what the source stage counts at the release tag.
@@ -301,15 +353,16 @@ type Result struct {
 	Version string    `json:"version"`
 	Date    time.Time `json:"date"`
 
-	Stages  map[string]StageMeta     `json:"stages"`
-	Binary  map[string]*BinaryResult `json:"binary,omitempty"` // by platform
-	Startup *StartupResult           `json:"startup,omitempty"`
-	Schema  *SchemaResult            `json:"schema,omitempty"`
-	Source  *SourceResult            `json:"source,omitempty"`
-	Build   *BuildResult             `json:"build,omitempty"`
-	Test    *TestResult              `json:"test,omitempty"`
-	Lint    *LintResult              `json:"lint,omitempty"`
-	PRCheck *PRCheckResult           `json:"prcheck,omitempty"`
+	Stages   map[string]StageMeta     `json:"stages"`
+	Binary   map[string]*BinaryResult `json:"binary,omitempty"` // by platform
+	Startup  *StartupResult           `json:"startup,omitempty"`
+	Schema   *SchemaResult            `json:"schema,omitempty"`
+	Validate *ValidateResult          `json:"validate,omitempty"`
+	Source   *SourceResult            `json:"source,omitempty"`
+	Build    *BuildResult             `json:"build,omitempty"`
+	Test     *TestResult              `json:"test,omitempty"`
+	Lint     *LintResult              `json:"lint,omitempty"`
+	PRCheck  *PRCheckResult           `json:"prcheck,omitempty"`
 }
 
 // Store reads and writes per-release result files.

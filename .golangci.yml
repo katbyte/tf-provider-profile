@@ -81,7 +81,7 @@ linters:
           - goconst
       # metric definitions repeat labels, units and group names across the registry by design; hoisting them into
       # constants would obscure what each metric is
-      - path: 'lib/report/metrics\.go'
+      - path: 'lib/report/metrics(_runtime)?\.go'
         linters:
           - goconst
       # the idiomatic `if err := f(); err != nil` scoping shadows err on purpose; still flag other variables

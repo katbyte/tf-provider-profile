@@ -5,7 +5,7 @@
 # default branch, so each run only profiles releases that have no results yet, downloads only those releases' zips,
 # commits the new json files back, and deploys the rendered reports/ as the Pages artifact. Enable Pages with "Source: GitHub Actions" in the repository settings.
 #
-# Timing stages (startup, schema) run on shared runners, so treat their absolute numbers as noisier than a local run;
+# Timing stages (startup, schema, validate) run on shared runners, so treat their absolute numbers as noisier than a local run;
 # trends across releases measured on the same runner type are still meaningful.
 name: Pages
 on:
@@ -32,7 +32,7 @@ on:
         default: '2024-07-01'
       stages:
         description: stages to run
-        default: download,binary,startup,schema,source
+        default: download,binary,startup,schema,validate,source
       force:
         description: rerun completed stages
         type: boolean
@@ -55,7 +55,7 @@ jobs:
     env:
       PROVIDER: ${{ inputs.provider || 'all' }}
       SINCE: ${{ inputs.since || '2024-07-01' }}
-      STAGES: ${{ inputs.stages || 'download,binary,startup,schema,source' }}
+      STAGES: ${{ inputs.stages || 'download,binary,startup,schema,validate,source' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

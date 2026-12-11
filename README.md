@@ -12,8 +12,9 @@ everything that can be measured for free from a release zip, the provider's git 
 |------------|-------------------|-------------|---------|
 | `download` | releases.hashicorp.com | network | release zips for each `--platforms` entry, extracted into `.cache/<provider>/binaries/<version>/<platform>/` |
 | `binary`   | the zip + binary  | <1s         | compressed and uncompressed size, go version, linked modules and their versions, build settings, object-file sections (text, rodata, pclntab, ...), function and package counts, and text bytes attributed to every module, provider service package and large package (via the pclntab, which survives stripping) |
-| `startup`  | the native binary | ~1s         | time from exec to the go-plugin handshake line and peak RSS at that point, no terraform involved; package init time, heap and allocations from `GODEBUG=inittrace=1` with the most expensive packages |
-| `schema`   | terraform         | ~2s         | wall time of `terraform providers schema -json`, the provider's own peak RSS while serving it (terraform launches the provider through a `tfpp _wrap` shim), schema json size, and counts of resources, data sources, ephemeral/list resources, actions, functions, attributes, blocks, deprecated attributes and nesting depth; required/optional/computed/sensitive/write-only/described attribute counts, resources with state migrations (schema version > 0), and the largest resources by attribute count |
+| `startup`  | the native binary | ~2s         | time from exec to the go-plugin handshake line, no terraform involved, and what the launch cost the process: peak RSS, private memory (the peak memory footprint on macOS, anonymous RSS on Linux - unlike RSS it leaves out the pages of the program file, so it does not move just because the binary grew), CPU time and instructions retired; package init time, heap and allocations from `GODEBUG=inittrace=1` with the most expensive packages; and the go heap from `GODEBUG=gctrace=1`: collections before the handshake, the live heap once ready (a `GOGC=10` run) and roughly everything allocated on the way (the private memory of a `GOGC=off` run) |
+| `schema`   | terraform         | ~2s         | wall time of `terraform providers schema -json`, the provider's own peak RSS, private memory, CPU time and instructions while serving it (terraform launches the provider through a `tfpp _wrap` shim), schema json size, and counts of resources, data sources, ephemeral/list resources, actions, functions, attributes, blocks, deprecated attributes and nesting depth; required/optional/computed/sensitive/write-only/described attribute counts, resources with state migrations (schema version > 0), and the largest resources by attribute count |
+| `validate` | terraform         | ~4s         | `terraform validate`, offline, of a small configuration with three provider blocks (two aliased) and a few resources each (`lib/stages/scenarios/<provider>.tf`; providers without one skip the stage). Terraform starts one provider process to read the schema and one more per provider block, so this records what each further block costs: how many processes ran and how many were sent `GetProviderSchema` (read from the request log every provider writes to stderr), and the peak RSS, private memory, CPU time and instructions of the schema process, of a block process, and of all of them together |
 | `source`   | git checkout of the tag | ~10s  | go lines/files (tests, vendor and code-only split), tree size, service packages, typed vs untyped resources and data sources, how many of them have moved from the flat service package into a package of their own (the per-resource folder layout azurerm adopted from v5.10.0, where one resource is `resource.go` plus `r_*.go` and is still counted once), test functions, deprecated resources, resource files without a test file, nolint and TODO counts, per-service typed and go-azure-sdk migration completion, tag-to-release lag, documented resources/data sources/ephemeral/list/actions/functions, go.mod direct/indirect deps, go.sum lines, go version, and since the previous release: commits, authors, files changed, lines added/removed, days elapsed, changelog entries by section |
 | `build`    | git checkout      | minutes     | **sampled** - clean build time with an isolated, emptied `GOCACHE`, warm rebuild time (link cost), stripped build time, the local unstripped/stripped binary sizes, and what the clean build cost besides wall time: cpu time, the largest process's peak RSS (and the link's on its own), the size of the build cache it leaves, the peak size of go's scratch directory, and a rebuild after editing one resource of the largest service (with and without the link); using the go toolchain pinned by the release's `.go-version` |
 | `lint`     | git checkout      | many minutes | **sampled** - cold `golangci-lint run ./...` time and issue count, using the provider's own custom golangci binary when it has one (azurerm's `make golangci-with-modules`), otherwise the one on PATH |
@@ -31,7 +32,7 @@ make build
 ./tfpp run --sample 4
 
 # just the cheap stages, all releases
-./tfpp run --stages download,binary,startup,schema,source
+./tfpp run --stages download,binary,startup,schema,validate,source
 
 # one release, redo it
 ./tfpp run --versions v5.4.0 --force
@@ -61,7 +62,7 @@ report as zero elsewhere.
 `reports/index.html` is the combined page for every provider under `data/`; `reports/<provider>/` holds the same
 page for one provider plus `data.json` and `data.csv`. All open from disk.
 
-The sidebar is a tree: **enabled** lists what is on the page, **presets** add bundles (size, memory, speed, binary
+The sidebar is a tree: **enabled** lists what is on the page, **presets** add bundles (size, memory, runtime memory, speed, binary
 make-up, schema, source, typed migration, folder layout, churn, build & lint, build cost) as combined charts, and the catalogue below is
 collapsed by area and platform. Every metric has a unit (bytes, ms, s, count, pct, ...) which is the "value type"
 used to decide what can share an axis.
@@ -105,7 +106,7 @@ toolchains for each release's `.go-version` are fetched automatically. Export a 
 to avoid the unauthenticated releases API rate limit. When it finishes, commit `data/` and push; the push starts
 a Pages run that publishes the new data.
 
-For a rough budget on an M1 Ultra: download, binary, startup, schema and source take a few seconds per release;
+For a rough budget on an M1 Ultra: download, binary, startup, schema, validate and source take a few seconds per release;
 a clean build and a cold lint of azurerm take several minutes each, so a full run over ~100 releases is an
 overnight job. The run is resumable: rerunning `make update` continues with whatever has no results yet, and
 `--retry` redoes stages that failed.
@@ -117,7 +118,7 @@ code is pushed to `main`, then publishes the report with GitHub Pages. The resul
 on the default branch, so each run only profiles releases without results, downloads only those releases' zips
 (the binaries never enter the repository), commits the new json back and deploys the rendered `reports/`. Enable
 Pages with "Source: GitHub Actions" and the site appears at `https://<owner>.github.io/<repo>/`. The workflow only
-runs the cheap stages (download, binary, startup, schema, source); build, test, lint and pr-check numbers exist for
+runs the cheap stages (download, binary, startup, schema, validate, source); build, test, lint and pr-check numbers exist for
 a release once it has been profiled locally and pushed. Absolute timings from shared runners are noisier than local
 ones; the trends still hold.
 

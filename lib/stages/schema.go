@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,14 +19,22 @@ import (
 	"github.com/katbyte/tf-provider-profile/lib/results"
 )
 
-// schemaStage runs `terraform providers schema -json` against the release via a dev_overrides config that points at a
-// wrapper script, so terraform launches the real provider through `tfpp _wrap` and we get the provider's own peak
-// RSS rather than terraform's. Records wall time, provider RSS, schema json size and what the schema contains.
-func (r *Runner) schemaStage(ctx context.Context, res *results.Result) (string, error) {
-	native := provider.NativePlatform()
-	bin, err := r.binaryPath(res.Version, native)
+// tfHarness runs terraform against one release of the provider without installing it: a dev_overrides cli config
+// points terraform at a wrapper script, so terraform launches the real provider through `tfpp _wrap` and every
+// provider process leaves a record of what it cost, rather than terraform's own figures being all there is.
+type tfHarness struct {
+	tf      string // absolute path of the terraform binary
+	version string // terraform's version
+	dir     string // working directory holding main.tf
+	out     string // where the shim appends its records
+	env     []string
+}
+
+// newTFHarness writes mainTF and the override config into dir and resolves terraform.
+func (r *Runner) newTFHarness(ctx context.Context, res *results.Result, dir, mainTF string) (*tfHarness, error) {
+	bin, err := r.binaryPath(res.Version, provider.NativePlatform())
 	if err != nil {
-		return "", fmt.Errorf("native (%s) binary not downloaded: %w", native, err)
+		return nil, fmt.Errorf("native (%s) binary not downloaded: %w", provider.NativePlatform(), err)
 	}
 	tf := r.Opts.Terraform
 	if tf == "" {
@@ -35,29 +42,28 @@ func (r *Runner) schemaStage(ctx context.Context, res *results.Result) (string, 
 	}
 	tfPath, err := exec.LookPath(tf)
 	if err != nil {
-		return "", fmt.Errorf("terraform not found: %w", err)
+		return nil, fmt.Errorf("terraform not found: %w", err)
 	}
-	// the command runs from the per-release schema dir, so a relative --terraform must be resolved first
+	// the command runs from dir, so a relative --terraform must be resolved first
 	if tfPath, err = filepath.Abs(tfPath); err != nil {
-		return "", err
+		return nil, err
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
-	dir := filepath.Join(r.P.SchemaDir(), res.Version)
 	pluginDir := filepath.Join(dir, "plugin")
 	if err := os.MkdirAll(pluginDir, 0o750); err != nil {
-		return "", err
+		return nil, err
 	}
-	rssFile := filepath.Join(dir, "rss.txt")
-	_ = os.Remove(rssFile)
+	h := &tfHarness{tf: tfPath, dir: dir, out: filepath.Join(dir, "processes.jsonl")}
+	_ = os.Remove(h.out)
 
 	files := map[string]string{
-		filepath.Join(dir, "main.tf"):              fmt.Sprintf("terraform {\n  required_providers {\n    %s = { source = %q }\n  }\n}\n", r.P.Name, r.P.Source),
+		filepath.Join(dir, "main.tf"):              mainTF,
 		filepath.Join(dir, "terraformrc"):          fmt.Sprintf("provider_installation {\n  dev_overrides { %q = %q }\n  direct {}\n}\n", r.P.Source, pluginDir),
-		filepath.Join(pluginDir, r.P.BinaryName()): fmt.Sprintf("#!/bin/sh\nexec %q _wrap --rss-out %q -- %q \"$@\"\n", self, rssFile, bin),
+		filepath.Join(pluginDir, r.P.BinaryName()): wrapperScript(self, h.out, bin),
 	}
 	for p, content := range files {
 		mode := os.FileMode(0o600)
@@ -65,73 +71,102 @@ func (r *Runner) schemaStage(ctx context.Context, res *results.Result) (string, 
 			mode = 0o700
 		}
 		if err := os.WriteFile(p, []byte(content), mode); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 
-	tfVersion, err := terraformVersion(ctx, tfPath)
-	if err != nil {
-		return "", err
+	if h.version, err = terraformVersion(ctx, tfPath); err != nil {
+		return nil, err
 	}
-
-	env := append(os.Environ(),
+	h.env = append(os.Environ(),
 		"TF_CLI_CONFIG_FILE="+filepath.Join(dir, "terraformrc"),
 		"TF_IN_AUTOMATION=1",
 		"TF_LOG=",
 		"TF_PLUGIN_CACHE_DIR=",
 		"CHECKPOINT_DISABLE=1",
 	)
+	return h, nil
+}
 
-	runs := max(r.Opts.Runs, 1)
-	timeout := r.Opts.Timeout
+// run executes one terraform command and returns its stdout, wall time in ms, and the records of the provider
+// processes it launched.
+func (h *tfHarness) run(ctx context.Context, timeout time.Duration, args ...string) (stdout []byte, ms float64, recs []WrapRecord, err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, nil, err
+	}
 	if timeout <= 0 {
 		timeout = 5 * time.Minute
 	}
-	var times []float64
-	var out []byte
-	for i := range runs {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		rctx, cancel := context.WithTimeout(ctx, timeout)
-		cmd := exec.CommandContext(rctx, tfPath, "providers", "schema", "-json")
-		cmd.Dir = dir
-		cmd.Env = env
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		start := time.Now()
-		rerr := cmd.Run()
-		elapsed := time.Since(start)
-		cancel()
-		if rerr != nil {
-			return "", fmt.Errorf("terraform providers schema: %w: %s", rerr, lastLines(stderr.String(), 6))
-		}
-		times = append(times, float64(elapsed.Microseconds())/1000)
-		if i == 0 {
-			out = stdout.Bytes()
-		}
+	_ = os.Remove(h.out)
+	rctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(rctx, h.tf, args...)
+	cmd.Dir = h.dir
+	cmd.Env = h.env
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &outBuf, &errBuf
+	start := time.Now()
+	err = cmd.Run()
+	ms = float64(time.Since(start).Microseconds()) / 1000
+	if err != nil {
+		return nil, 0, nil, fmt.Errorf("terraform %s: %w: %s", strings.Join(args, " "), err, lastLines(errBuf.String()+outBuf.String(), 8))
 	}
+	if recs, err = readWrapRecords(h.out); err != nil {
+		return nil, 0, nil, fmt.Errorf("terraform %s: no record of the provider processes: %w", strings.Join(args, " "), err)
+	}
+	return outBuf.Bytes(), ms, recs, nil
+}
 
-	// provider RSS: one line per launch appended by the wrapper
+// schemaStage runs `terraform providers schema -json` against the release and records wall time, what the provider
+// process serving it cost, the schema json size and what the schema contains.
+func (r *Runner) schemaStage(ctx context.Context, res *results.Result) (string, error) {
+	dir := filepath.Join(r.P.SchemaDir(), res.Version)
+	mainTF := fmt.Sprintf("terraform {\n  required_providers {\n    %s = { source = %q }\n  }\n}\n", r.P.Name, r.P.Source)
+	h, err := r.newTFHarness(ctx, res, dir, mainTF)
+	if err != nil {
+		return "", err
+	}
+	tfVersion := h.version
+
+	runs := max(r.Opts.Runs, 1)
+	var times, private, cpu, instructions []float64
+	var out []byte
 	var maxRSS int64
-	if b, err := os.ReadFile(rssFile); err == nil {
-		for line := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n") {
-			if n, err := strconv.ParseInt(strings.TrimSpace(line), 10, 64); err == nil && n > maxRSS {
-				maxRSS = n
+	for i := range runs {
+		stdout, ms, recs, rerr := h.run(ctx, r.Opts.Timeout, "providers", "schema", "-json")
+		if rerr != nil {
+			return "", rerr
+		}
+		times = append(times, ms)
+		if i == 0 {
+			out = stdout
+		}
+		// one provider process per run; were there ever more, the one that served the schema is the largest
+		var top WrapRecord
+		for _, rec := range recs {
+			maxRSS = max(maxRSS, rec.MaxRSS)
+			if rec.Private >= top.Private {
+				top = rec
 			}
 		}
+		private = append(private, float64(top.Private))
+		cpu = append(cpu, top.CPUMs)
+		instructions = append(instructions, float64(top.Instructions))
 	}
 
 	sr, err := parseSchema(out, r.P.Source)
 	if err != nil {
 		return "", err
 	}
-	sr.Platform = native
+	sr.Platform = provider.NativePlatform()
 	sr.TerraformVersion = tfVersion
 	sr.Runs = runs
 	sr.WallMinMs = minOf(times)
 	sr.WallMedMs = median(times)
 	sr.ProviderMaxRSSBytes = maxRSS
+	sr.ProviderPrivateBytes = int64(median(private))
+	sr.ProviderCPUMs = median(cpu)
+	sr.ProviderInstructions = int64(median(instructions))
 	sr.JSONBytes = int64(len(out))
 	var gz bytes.Buffer
 	gw := gzip.NewWriter(&gz)
@@ -143,8 +178,8 @@ func (r *Runner) schemaStage(ctx context.Context, res *results.Result) (string, 
 	// keep the schema json for later digging, gzipped
 	_ = os.WriteFile(filepath.Join(dir, "schema.json.gz"), gz.Bytes(), 0o600)
 
-	return fmt.Sprintf("%.0fms (min %.0fms) rss %s json %s r=%d d=%d attrs=%d tf %s",
-		sr.WallMedMs, sr.WallMinMs, humanBytes(sr.ProviderMaxRSSBytes), humanBytes(sr.JSONBytes), sr.Resources, sr.DataSources, sr.Attributes, tfVersion), nil
+	return fmt.Sprintf("%.0fms (min %.0fms) rss %s private %s cpu %.0fms json %s r=%d d=%d attrs=%d tf %s",
+		sr.WallMedMs, sr.WallMinMs, humanBytes(sr.ProviderMaxRSSBytes), humanBytes(sr.ProviderPrivateBytes), sr.ProviderCPUMs, humanBytes(sr.JSONBytes), sr.Resources, sr.DataSources, sr.Attributes, tfVersion), nil
 }
 
 // ReparseSchema re-derives the schema counts of every stored result from the cached schema json, keeping the
@@ -174,6 +209,7 @@ func (r *Runner) ReparseSchema(all []*results.Result) (int, error) {
 		old := res.Schema
 		sr.Platform, sr.TerraformVersion, sr.Runs = old.Platform, old.TerraformVersion, old.Runs
 		sr.WallMinMs, sr.WallMedMs, sr.ProviderMaxRSSBytes = old.WallMinMs, old.WallMedMs, old.ProviderMaxRSSBytes
+		sr.ProviderPrivateBytes, sr.ProviderCPUMs, sr.ProviderInstructions = old.ProviderPrivateBytes, old.ProviderCPUMs, old.ProviderInstructions
 		sr.JSONBytes, sr.GzipBytes = old.JSONBytes, old.GzipBytes
 		res.Schema = sr
 		if err := r.Store.Save(res); err != nil {

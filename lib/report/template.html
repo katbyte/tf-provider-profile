@@ -1193,6 +1193,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape') $('#info')
 const PRESETS = [
   { name: 'size', desc: 'zip + binary', keys: ['binary.{plat}.zip_bytes', 'binary.{plat}.binary_bytes'] },
   { name: 'memory', desc: 'provider rss', keys: ['startup.max_rss_bytes', 'schema.provider_max_rss_bytes'] },
+  { name: 'runtime memory', desc: 'private memory, heap and cpu per provider process', panels: [{ keys: ['startup.private_bytes', 'schema.provider_private_bytes', 'validate.block_private_bytes', 'startup.heap_live_bytes', 'startup.nogc_private_bytes', 'schema.provider_private_over_startup_bytes'] }, { keys: ['validate.total_private_bytes', 'validate.total_max_rss_bytes'] }, { keys: ['startup.cpu_ms', 'schema.provider_cpu_ms', 'validate.block_cpu_ms', 'validate.total_cpu_ms'] }, { keys: ['validate.processes', 'validate.schema_processes', 'startup.gc_cycles'] }] },
   { name: 'speed', desc: 'startup, schema, build, lint', keys: ['startup.handshake_med_ms', 'schema.wall_med_ms', 'build.clean_build_s', 'lint.duration_s'] },
   { name: 'binary make-up', desc: 'sections', keys: ['text', 'pclntab', 'rodata', 'noptrbss', 'typelink'].map(x => `binary.{plat}.section.${x}`) },
   { name: 'resources', desc: 'stacked by kind', stack: true, keys: ['schema.resources', 'schema.data_sources', 'schema.ephemeral_resources', 'schema.list_resources', 'schema.actions', 'schema.functions'] },

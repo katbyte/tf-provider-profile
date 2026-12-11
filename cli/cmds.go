@@ -184,16 +184,16 @@ Stages: ` + strings.Join(results.AllStages, ", "),
 	})
 
 	wrap := &cobra.Command{
-		Use:    "_wrap --rss-out FILE -- BINARY [ARGS...]",
-		Short:  "internal: exec a provider on terraform's behalf and record its peak rss",
+		Use:    "_wrap --out FILE -- BINARY [ARGS...]",
+		Short:  "internal: exec a provider on terraform's behalf and record what the process cost",
 		Hidden: true,
 		Args:   cobra.MinimumNArgs(1),
 		Run: func(cmd *cobra.Command, args []string) {
-			out, _ := cmd.Flags().GetString("rss-out")
+			out, _ := cmd.Flags().GetString("out")
 			os.Exit(stages.Wrap(out, args)) //nolint:revive // deep-exit: the wrapper must propagate the provider's exit code to terraform
 		},
 	}
-	wrap.Flags().String("rss-out", "", "file to append the child's peak rss (bytes) to")
+	wrap.Flags().String("out", "", "file to append one json line about the child to: peak rss, private memory, cpu, rpcs served")
 	root.AddCommand(wrap)
 
 	if err := configureFlags(root); err != nil {

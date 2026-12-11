@@ -52,7 +52,7 @@ func (r *Runner) Run(ctx context.Context, rels, sampled []provider.Release) erro
 
 	native := provider.NativePlatform()
 	if !slices.Contains(r.Opts.Platforms, native) {
-		cout.Printf("<yellow>note:</> native platform %s not in --platforms; startup and schema stages will be skipped\n", native)
+		cout.Printf("<yellow>note:</> native platform %s not in --platforms; startup, schema and validate stages will be skipped\n", native)
 	}
 
 	// downloads first, in parallel, so the sequential timing stages never wait on the network; only releases with
@@ -150,6 +150,8 @@ func (r *Runner) runStage(ctx context.Context, res *results.Result, stage string
 		summary, err = r.startupStage(ctx, res)
 	case results.StageSchema:
 		summary, err = r.schemaStage(ctx, res)
+	case results.StageValidate:
+		summary, err = r.validateStage(ctx, res)
 	case results.StageSource:
 		summary, err = r.sourceStage(ctx, res)
 	case results.StageBuild:

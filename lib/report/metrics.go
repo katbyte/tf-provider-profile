@@ -33,6 +33,7 @@ var groups = []Group{
 	{"composition", "Binary composition"},
 	{"startup", "Startup"},
 	{"schema", "Schema"},
+	{groupValidate, "Provider blocks (validate)"},
 	{"source", "Source"},
 	{"resources", "Resources"},
 	{"docs", "Documentation"},
@@ -1056,8 +1057,11 @@ func upIs(d def) string {
 		}
 		return "neutral"
 	}
+	if strings.HasSuffix(d.key, "instructions") {
+		return "bad"
+	}
 	switch d.key {
-	case "schema.deprecated_attributes", "lint.issues", "test.failures", "source.untyped_resources", "source.untyped_data_sources", "source.services_fully_untyped",
+	case "validate.schema_processes", "schema.deprecated_attributes", "lint.issues", "test.failures", "source.untyped_resources", "source.untyped_data_sources", "source.services_fully_untyped",
 		"build.stage_failed", "test.stage_failed", "lint.stage_failed", "prcheck.gate_failed",
 		"source.deprecated_resource_files", "source.resource_files_without_tests", "source.nolint_directives", "source.todos",
 		"startup.init_ms", "startup.init_heap_bytes", "startup.init_allocs",
@@ -1108,6 +1112,7 @@ func buildMetrics(all []*results.Result, plats []string) []Metric {
 		defs = append(defs, binaryDefs(p)...)
 	}
 	defs = append(defs, fixedDefs()...)
+	defs = append(defs, runtimeDefs()...)
 	defs = append(defs, sdkKindDefs()...)
 
 	// the folder layout series would be flat zeroes for a provider that never adopted the layout
