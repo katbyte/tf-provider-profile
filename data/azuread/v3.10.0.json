@@ -31,8 +31,8 @@
       "os": "darwin/arm64"
     },
     "schema": {
-      "ran_at": "2026-09-29T04:01:03.733828Z",
-      "duration_s": 1.154622792,
+      "ran_at": "2026-12-10T20:22:54.147232Z",
+      "duration_s": 0.694048958,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -45,8 +45,8 @@
       "os": "darwin/arm64"
     },
     "startup": {
-      "ran_at": "2026-09-29T04:01:02.486876Z",
-      "duration_s": 1.24615975,
+      "ran_at": "2026-12-10T20:22:53.712451Z",
+      "duration_s": 0.43322625,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -54,6 +54,13 @@
     "test": {
       "ran_at": "2026-12-08T12:59:05.316223Z",
       "duration_s": 46.692216584,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
+    },
+    "validate": {
+      "ran_at": "2026-12-10T20:22:54.841769Z",
+      "duration_s": 1.677726833,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -466,74 +473,82 @@
   "startup": {
     "platform": "darwin_arm64",
     "runs": 7,
-    "handshake_min_ms": 21.827,
-    "handshake_med_ms": 23.606,
-    "max_rss_bytes": 37814272,
+    "handshake_min_ms": 19.729,
+    "handshake_med_ms": 20.044,
+    "max_rss_bytes": 37535744,
     "protocol_version": "5",
     "init_packages": 232,
-    "init_ms": 2.168999999999997,
-    "init_heap_bytes": 1363816,
-    "init_allocs": 6643,
+    "init_ms": 2.1279999999999952,
+    "init_heap_bytes": 1364776,
+    "init_allocs": 6649,
     "init_top": [
       {
         "package": "google.golang.org/protobuf/reflect/protodesc",
-        "ms": 0.21,
+        "ms": 0.2,
         "bytes": 165168
       },
       {
         "package": "github.com/google/go-cmp/cmp",
-        "ms": 0.19,
+        "ms": 0.17,
         "bytes": 178568
       },
       {
-        "package": "github.com/google/go-cmp/cmp/internal/function",
-        "ms": 0.11,
-        "bytes": 35640
-      },
-      {
         "package": "encoding/gob",
-        "ms": 0.1,
-        "bytes": 26608
+        "ms": 0.12,
+        "bytes": 27568
       },
       {
         "package": "github.com/ProtonMail/go-crypto/openpgp/internal/ecc",
-        "ms": 0.1,
+        "ms": 0.094,
         "bytes": 22848
       },
       {
-        "package": "github.com/hashicorp/terraform-registry-address",
-        "ms": 0.092,
-        "bytes": 91872
-      },
-      {
-        "package": "google.golang.org/grpc",
-        "ms": 0.076,
-        "bytes": 30344
-      },
-      {
         "package": "os",
-        "ms": 0.068,
+        "ms": 0.091,
         "bytes": 616
       },
       {
-        "package": "google.golang.org/protobuf/types/descriptorpb",
-        "ms": 0.064,
-        "bytes": 49440
+        "package": "github.com/hashicorp/terraform-registry-address",
+        "ms": 0.089,
+        "bytes": 91872
       },
       {
-        "package": "google.golang.org/protobuf/internal/detrand",
-        "ms": 0.06,
-        "bytes": 440
+        "package": "github.com/google/go-cmp/cmp/internal/function",
+        "ms": 0.088,
+        "bytes": 35640
+      },
+      {
+        "package": "github.com/hashicorp/terraform-plugin-go/tfprotov6/internal/tfplugin6",
+        "ms": 0.072,
+        "bytes": 153752
+      },
+      {
+        "package": "google.golang.org/grpc",
+        "ms": 0.065,
+        "bytes": 30824
+      },
+      {
+        "package": "google.golang.org/protobuf/types/descriptorpb",
+        "ms": 0.055,
+        "bytes": 49488
       }
-    ]
+    ],
+    "private_bytes": 19727032,
+    "cpu_ms": 18.13,
+    "instructions": 176148514,
+    "heap_live_bytes": 1048576,
+    "nogc_private_bytes": 19890872
   },
   "schema": {
     "platform": "darwin_arm64",
     "terraform_version": "1.16.1",
     "runs": 7,
-    "wall_min_ms": 97.075,
-    "wall_med_ms": 99.664,
-    "provider_max_rss_bytes": 45891584,
+    "wall_min_ms": 84.364,
+    "wall_med_ms": 91.757,
+    "provider_max_rss_bytes": 44957696,
+    "provider_private_bytes": 23954080,
+    "provider_cpu_ms": 34.733,
+    "provider_instructions": 321966751,
     "json_bytes": 199680,
     "gzip_bytes": 24028,
     "resources": 58,
@@ -578,6 +593,40 @@
         "count": 49
       }
     ]
+  },
+  "validate": {
+    "platform": "darwin_arm64",
+    "terraform_version": "1.16.1",
+    "scenario": "6c619bc1",
+    "provider_blocks": 3,
+    "runs": 7,
+    "wall_min_ms": 226.302,
+    "wall_med_ms": 233.174,
+    "processes": 4,
+    "schema_processes": 1,
+    "total": {
+      "max_rss_bytes": 174637056,
+      "private_bytes": 92408400,
+      "cpu_ms": 131.621,
+      "instructions": 1236726824
+    },
+    "schema_process": {
+      "max_rss_bytes": 44924928,
+      "private_bytes": 24216224,
+      "cpu_ms": 34.315,
+      "instructions": 323054839
+    },
+    "block_process": {
+      "max_rss_bytes": 43242837,
+      "private_bytes": 22736186,
+      "cpu_ms": 32.37833333333333,
+      "instructions": 304859362
+    },
+    "block_rpcs": {
+      "PrepareProviderConfig": 1,
+      "ValidateDataSourceConfig": 1,
+      "ValidateResourceTypeConfig": 2
+    }
   },
   "source": {
     "commit": "e2a2ab1964df42b8fcbeaeb3ac76892e844866e1",

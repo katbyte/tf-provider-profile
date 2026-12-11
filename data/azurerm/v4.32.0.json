@@ -24,8 +24,8 @@
       "os": "darwin/arm64"
     },
     "schema": {
-      "ran_at": "2026-09-09T16:07:54.086666Z",
-      "duration_s": 2.03151925,
+      "ran_at": "2026-12-10T20:13:24.041119Z",
+      "duration_s": 1.791133125,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -38,8 +38,8 @@
       "os": "darwin/arm64"
     },
     "startup": {
-      "ran_at": "2026-09-09T16:07:50.222246Z",
-      "duration_s": 3.863547958,
+      "ran_at": "2026-12-10T20:13:22.689427Z",
+      "duration_s": 1.349693208,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -47,6 +47,13 @@
     "test": {
       "ran_at": "2026-12-08T03:21:21.018204Z",
       "duration_s": 441.136884,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
+    },
+    "validate": {
+      "ran_at": "2026-12-10T20:13:25.833103Z",
+      "duration_s": 3.854210583,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -1096,18 +1103,18 @@
   "startup": {
     "platform": "darwin_arm64",
     "runs": 7,
-    "handshake_min_ms": 59.179,
-    "handshake_med_ms": 61.092,
-    "max_rss_bytes": 128876544,
+    "handshake_min_ms": 60.575,
+    "handshake_med_ms": 62.565,
+    "max_rss_bytes": 129957888,
     "protocol_version": "5",
     "init_packages": 1174,
-    "init_ms": 4.55999999999992,
-    "init_heap_bytes": 2061504,
-    "init_allocs": 13741,
+    "init_ms": 4.582999999999929,
+    "init_heap_bytes": 2078120,
+    "init_allocs": 13756,
     "init_top": [
       {
         "package": "github.com/google/go-cmp/cmp",
-        "ms": 0.18,
+        "ms": 0.17,
         "bytes": 178552
       },
       {
@@ -1118,7 +1125,7 @@
       {
         "package": "encoding/gob",
         "ms": 0.1,
-        "bytes": 27728
+        "bytes": 27088
       },
       {
         "package": "github.com/ProtonMail/go-crypto/openpgp/internal/ecc",
@@ -1127,43 +1134,52 @@
       },
       {
         "package": "github.com/google/go-cmp/cmp/internal/function",
-        "ms": 0.094,
+        "ms": 0.092,
         "bytes": 35640
       },
       {
         "package": "github.com/hashicorp/go-azure-helpers/resourcemanager/recaser",
-        "ms": 0.085,
+        "ms": 0.084,
         "bytes": 24696
       },
       {
         "package": "google.golang.org/grpc",
-        "ms": 0.07,
-        "bytes": 27304
-      },
-      {
-        "package": "github.com/hashicorp/terraform-plugin-go/tfprotov5/internal/tfplugin5",
-        "ms": 0.069,
-        "bytes": 78632
+        "ms": 0.077,
+        "bytes": 27624
       },
       {
         "package": "google.golang.org/protobuf/types/descriptorpb",
-        "ms": 0.069,
+        "ms": 0.072,
         "bytes": 60848
       },
       {
-        "package": "os",
-        "ms": 0.069,
-        "bytes": 616
+        "package": "github.com/hashicorp/go-azure-sdk/resource-manager/web/2023-12-01/webapps",
+        "ms": 0.07,
+        "bytes": 16992
+      },
+      {
+        "package": "github.com/hashicorp/go-azure-sdk/resource-manager/network/2024-05-01/privateendpoints",
+        "ms": 0.06,
+        "bytes": 912
       }
-    ]
+    ],
+    "private_bytes": 60932864,
+    "cpu_ms": 128.733,
+    "instructions": 710073486,
+    "gc_cycles": 7,
+    "heap_live_bytes": 20971520,
+    "nogc_private_bytes": 71238448
   },
   "schema": {
     "platform": "darwin_arm64",
     "terraform_version": "1.16.1",
     "runs": 7,
-    "wall_min_ms": 236.413,
-    "wall_med_ms": 242.078,
-    "provider_max_rss_bytes": 149454848,
+    "wall_min_ms": 242.754,
+    "wall_med_ms": 246.564,
+    "provider_max_rss_bytes": 152076288,
+    "provider_private_bytes": 75711256,
+    "provider_cpu_ms": 230.575,
+    "provider_instructions": 1354255040,
     "json_bytes": 3080682,
     "gzip_bytes": 224828,
     "resources": 1097,
@@ -1209,6 +1225,39 @@
         "count": 241
       }
     ]
+  },
+  "validate": {
+    "platform": "darwin_arm64",
+    "terraform_version": "1.16.1",
+    "scenario": "4b17f152",
+    "provider_blocks": 3,
+    "runs": 7,
+    "wall_min_ms": 498.964,
+    "wall_med_ms": 504.781,
+    "processes": 4,
+    "schema_processes": 1,
+    "total": {
+      "max_rss_bytes": 562233344,
+      "private_bytes": 270371840,
+      "cpu_ms": 703.268,
+      "instructions": 4394321453
+    },
+    "schema_process": {
+      "max_rss_bytes": 148488192,
+      "private_bytes": 75596568,
+      "cpu_ms": 223,
+      "instructions": 1354563653
+    },
+    "block_process": {
+      "max_rss_bytes": 137734826,
+      "private_bytes": 64843162,
+      "cpu_ms": 158.896,
+      "instructions": 1013252600
+    },
+    "block_rpcs": {
+      "PrepareProviderConfig": 1,
+      "ValidateResourceTypeConfig": 4
+    }
   },
   "source": {
     "commit": "0eb9a412f63327ed033fb19eb056481391f5bba0",
