@@ -57,6 +57,9 @@ func (r *Runner) testStage(ctx context.Context, res *results.Result) (string, er
 
 	m, err := r.measure(tctx, src, env, name, args...)
 	out, elapsed := m.Out, m.WallS
+	if ierr := interrupted(tctx, err); ierr != nil {
+		return "", fmt.Errorf("%s stopped after %.0fs: %w", tool, elapsed, ierr)
+	}
 
 	failed := reTestFail.FindAllSubmatch(out, -1)
 	tr := &results.TestResult{

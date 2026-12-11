@@ -37,13 +37,6 @@
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
     },
-    "test": {
-      "ran_at": "2026-12-11T19:35:20.295401Z",
-      "duration_s": 928.1940535,
-      "host": "studiokat",
-      "cpu": "Apple M1 Ultra",
-      "os": "darwin/arm64"
-    },
     "validate": {
       "ran_at": "2026-12-11T17:45:02.653834Z",
       "duration_s": 17.775267542,
@@ -3370,19 +3363,5 @@
     "incremental_build_s": 27.305088667,
     "incremental_compile_s": 8.105980292,
     "incremental_file": "internal/service/ec2/ebs_default_kms_key.go"
-  },
-  "test": {
-    "tool": "make test",
-    "duration_s": 926.603700167,
-    "exit_code": -1,
-    "packages": 103,
-    "failures": 1,
-    "failed_packages": [
-      "github.com/hashicorp/terraform-provider-aws/internal/retry"
-    ],
-    "cpu_s": 0.023209,
-    "max_rss_bytes": 7667712,
-    "gocache_bytes": 232,
-    "tmp_peak_bytes": 83401
   }
 }

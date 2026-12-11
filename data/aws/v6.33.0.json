@@ -37,13 +37,6 @@
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
     },
-    "test": {
-      "ran_at": "2026-12-11T18:55:29.26215Z",
-      "duration_s": 2190.5721535,
-      "host": "studiokat",
-      "cpu": "Apple M1 Ultra",
-      "os": "darwin/arm64"
-    },
     "validate": {
       "ran_at": "2026-12-11T17:38:20.529854Z",
       "duration_s": 11.171391,
@@ -3348,15 +3341,5 @@
     "incremental_build_s": 26.601833375,
     "incremental_compile_s": 7.898581792,
     "incremental_file": "internal/service/ec2/ebs_default_kms_key.go"
-  },
-  "test": {
-    "tool": "make test",
-    "duration_s": 2189.059619667,
-    "exit_code": 0,
-    "packages": 324,
-    "cpu_s": 9757.276604,
-    "max_rss_bytes": 10021175296,
-    "gocache_bytes": 232,
-    "tmp_peak_bytes": 83169
   }
 }

@@ -67,6 +67,9 @@ func (r *Runner) prcheckStage(ctx context.Context, res *results.Result) (string,
 		Target: "pr-check", DurationS: m.WallS,
 		CPUS: m.CPUS, MaxRSSBytes: m.MaxRSS, TmpPeakBytes: m.TmpPeak, GoCacheBytes: dirSize(r.P.GoCacheDir()),
 	}
+	if ierr := interrupted(pctx, err); ierr != nil {
+		return "", fmt.Errorf("make pr-check stopped after %.0fs: %w", m.WallS, ierr)
+	}
 	if err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {

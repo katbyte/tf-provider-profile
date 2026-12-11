@@ -2,6 +2,8 @@ package stages
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -95,6 +97,23 @@ func (r *Runner) measure(ctx context.Context, dir string, env []string, name str
 		m.MaxRSS = maxRSSBytes(ps)
 	}
 	return m, err
+}
+
+// interrupted says why a measured command did not finish on its own: its deadline passed, the run was cancelled, or
+// it was killed by a signal from outside (stopping a run kills the whole process group). What it got through by then
+// is not a measurement, so stages fail on this rather than record it, and --retry runs them again. nil when the
+// command exited by itself, failing or not.
+func interrupted(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok && ee.ExitCode() == -1 {
+		return fmt.Errorf("killed (%w)", err)
+	}
+	return nil
 }
 
 // dirSize sums the regular files under dir. Entries that vanish mid-walk are skipped: the scratch directory is
