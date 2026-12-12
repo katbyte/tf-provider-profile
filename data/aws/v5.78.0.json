@@ -38,9 +38,8 @@
       "os": "darwin/arm64"
     },
     "test": {
-      "ran_at": "2026-12-11T18:28:49.05888Z",
-      "duration_s": 2.204195041,
-      "error": "make test exit 2 after 1s: ./internal/service/s3control/object_lambda_access_point_test.go | ./internal/service/wafv2/web_acl_test.go | ./internal/service/securityhub/insight.go | ./internal/service/sagemaker/sagemaker_test.go | You can use the command: `make fmt` to reformat code. | make: *** [fmt-check] Error 1",
+      "ran_at": "2026-12-11T20:58:47.478207Z",
+      "duration_s": 1475.671473167,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -3143,5 +3142,15 @@
     "incremental_build_s": 29.362546166,
     "incremental_compile_s": 6.610866959,
     "incremental_file": "internal/service/ec2/ebs_default_kms_key.go"
+  },
+  "test": {
+    "tool": "make test",
+    "duration_s": 1470.956598042,
+    "exit_code": 0,
+    "packages": 284,
+    "cpu_s": 10809.984238,
+    "max_rss_bytes": 7605207040,
+    "gocache_bytes": 25475423987,
+    "tmp_peak_bytes": 33321684682
   }
 }

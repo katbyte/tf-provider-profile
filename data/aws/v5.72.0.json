@@ -38,9 +38,8 @@
       "os": "darwin/arm64"
     },
     "test": {
-      "ran_at": "2026-12-11T18:25:31.689281Z",
-      "duration_s": 2.25021825,
-      "error": "make test exit 2 after 1s: ./internal/service/s3control/object_lambda_access_point_test.go | ./internal/service/wafv2/web_acl_test.go | ./internal/service/securityhub/insight.go | ./internal/service/sagemaker/sagemaker_test.go | You can use the command: `make fmt` to reformat code. | make: *** [fmt-check] Error 1",
+      "ran_at": "2026-12-12T05:36:13.16244Z",
+      "duration_s": 1699.773598333,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -3128,5 +3127,19 @@
     "incremental_build_s": 28.66094275,
     "incremental_compile_s": 6.411584083,
     "incremental_file": "internal/service/ec2/ebs_default_kms_key.go"
+  },
+  "test": {
+    "tool": "make test",
+    "duration_s": 1691.13905525,
+    "exit_code": 2,
+    "packages": 283,
+    "failures": 1,
+    "failed_packages": [
+      "github.com/hashicorp/terraform-provider-aws/internal/service/amplify"
+    ],
+    "cpu_s": 10554.560214,
+    "max_rss_bytes": 7440941056,
+    "gocache_bytes": 24048633509,
+    "tmp_peak_bytes": 31893642177
   }
 }
