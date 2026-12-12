@@ -21,8 +21,7 @@ import (
 type ProviderSpec struct {
 	Name string `mapstructure:"name"`
 	Repo string `mapstructure:"repo"`
-	// Sample is this provider's --sample when none is given: aws takes close to an hour per release to build and unit
-	// test where azurerm takes ten minutes, so it is sampled more thinly
+	// Sample is this provider's --sample when none is given, for a provider too slow to build and test at every release
 	Sample int `mapstructure:"sample"`
 }
 

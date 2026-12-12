@@ -11,9 +11,6 @@ providers:
     repo: hashicorp/terraform-provider-azuread
   - name: aws
     repo: hashicorp/terraform-provider-aws
-    # an aws release takes close to an hour to build and unit test: the expensive stages run for every 8th release
-    # (and the newest) unless --sample says otherwise
-    sample: 8
 
 since: 2024-07-01
 runs: 7

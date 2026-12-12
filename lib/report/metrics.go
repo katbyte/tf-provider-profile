@@ -1124,7 +1124,7 @@ func buildMetrics(provider string, all []*results.Result, plats []string) []Metr
 	defs = slices.DeleteFunc(defs, func(d def) bool { return !appliesTo(d.key, provider) })
 	for i := range defs {
 		if l, ok := providerLabels[provider][defs[i].key]; ok {
-			defs[i].label, defs[i].desc = l[0], cmp.Or(l[1], defs[i].desc)
+			defs[i].label, defs[i].desc = cmp.Or(l[0], defs[i].label), cmp.Or(l[1], defs[i].desc)
 		}
 	}
 	defs = append(defs, sdkKindDefs(provider)...)

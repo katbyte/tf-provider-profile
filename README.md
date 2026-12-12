@@ -46,8 +46,7 @@ open reports/azurerm/index.html
 ```
 
 The providers to profile are listed in `.tfpp.yml` (name, github repo, and optionally `sample`, the provider's own
-`--sample` when none is given: aws is profiled at every 8th release for the expensive stages, since building and
-unit testing one takes close to an hour); `tfpp run` without `--provider` loops over all of them, and so does the
+`--sample` when none is given, for a provider too slow to build and test at every release); `tfpp run` without `--provider` loops over all of them, and so does the
 weekly pages workflow. The same file holds shared flag defaults keyed by flag name.
 Machine specific settings go in the gitignored `.tfpp.local.yml`, which is merged over it, e.g.
 `terraform: .cache/tools/terraform/terraform`; `TFPP_*` environment variables and flags override both.

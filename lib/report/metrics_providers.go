@@ -56,8 +56,8 @@ func appliesTo(key, provider string) bool {
 	return true
 }
 
-// providerLabels renames shared metrics for a provider whose terms differ: {label, description}, an empty
-// description keeping the shared one. The data underneath is the same field; for aws "typed" is the plugin framework
+// providerLabels renames or re-describes shared metrics for a provider whose terms or numbers differ: {label,
+// description}, either left empty keeping the shared one. The data underneath is the same field; for aws "typed" is the plugin framework
 // and "untyped" the plugin sdk, the newer and the older way of writing a resource there.
 var providerLabels = map[string]map[string][2]string{
 	providerAWS: {
@@ -74,6 +74,10 @@ var providerLabels = map[string]map[string][2]string{
 		"source.services_using_framework":     {"Services using plugin-framework", "services with any resource, data source, list resource, ephemeral or action on terraform-plugin-framework"},
 		"source.resource_files_total":         {"Resource files", "files declaring a resource or data source (@SDKResource, @FrameworkResource, @SDKDataSource, @FrameworkDataSource)"},
 		"source.resource_files_without_tests": {"Resources without a test file", "files declaring a resource or data source with no <file>_test.go beside them"},
+		// from v6.27.0 to v6.66.0 aws's make test gives itself a GOCACHE inside its own scratch directory on macOS, so
+		// the split between the two moves for those releases while their sum, the disk footprint, stays comparable
+		"test.gocache_bytes":  {"", "GOCACHE after the unit test run, emptied before it; near zero from v6.27.0 to v6.66.0, where aws's make test keeps its own cache inside its scratch directory on macOS and it is counted as scratch (sampled)"},
+		"test.tmp_peak_bytes": {"", "peak scratch disk of the unit test run; from v6.27.0 to v6.66.0 this includes the build cache, which aws's make test keeps there on macOS, so compare releases on the disk footprint (sampled)"},
 	},
 }
 
