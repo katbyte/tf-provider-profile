@@ -22,7 +22,7 @@ ZIZMOR=$(TOOLS_BIN)/zizmor
 
 # terraform used by the schema stage, downloaded once into .cache/tools so every machine measures with the same version
 # (homebrew's terraform is stuck on an old release); the version is recorded with each result
-TERRAFORM_VERSION?=1.16.1
+TERRAFORM_VERSION?=1.17.3
 TERRAFORM=.cache/tools/terraform/terraform
 HOST_OS=$(shell go env GOHOSTOS)
 HOST_ARCH=$(shell go env GOHOSTARCH)
