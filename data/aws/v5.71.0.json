@@ -10,6 +10,13 @@
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
     },
+    "build": {
+      "ran_at": "2026-12-12T11:23:11.033916Z",
+      "duration_s": 183.41854775,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
+    },
     "schema": {
       "ran_at": "2026-12-11T16:49:53.651351Z",
       "duration_s": 0.000014417,
@@ -29,6 +36,13 @@
       "ran_at": "2026-12-11T16:49:53.650971Z",
       "duration_s": 0.000019917,
       "error": "native (darwin_arm64) binary not downloaded: no release zip for darwin_arm64: it failed to download, or the release was never published to releases.hashicorp.com",
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
+    },
+    "test": {
+      "ran_at": "2026-12-12T11:26:14.452997Z",
+      "duration_s": 1382.903150167,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -136,5 +150,35 @@
       "features": 12,
       "total": 29
     }
+  },
+  "build": {
+    "go_toolchain": "go1.23.2 darwin/arm64",
+    "clean_build_s": 100.676814708,
+    "warm_build_s": 25.071757291,
+    "stripped_build_s": 16.671339375,
+    "local_binary_bytes": 899209698,
+    "stripped_binary_bytes": 602755362,
+    "clean_cpu_s": 1346.243752,
+    "clean_max_rss_bytes": 9409445888,
+    "link_max_rss_bytes": 9193275392,
+    "gocache_bytes": 7109170460,
+    "tmp_peak_bytes": 7998324792,
+    "incremental_build_s": 29.153382541,
+    "incremental_compile_s": 6.39076925,
+    "incremental_file": "internal/service/ec2/ebs_default_kms_key.go"
+  },
+  "test": {
+    "tool": "make test",
+    "duration_s": 1381.440095791,
+    "exit_code": 2,
+    "packages": 283,
+    "failures": 1,
+    "failed_packages": [
+      "github.com/hashicorp/terraform-provider-aws/internal/service/amplify"
+    ],
+    "cpu_s": 10545.55071,
+    "max_rss_bytes": 7394885632,
+    "gocache_bytes": 23980844281,
+    "tmp_peak_bytes": 31804878907
   }
 }

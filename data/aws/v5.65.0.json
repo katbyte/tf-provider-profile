@@ -9,6 +9,13 @@
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
     },
+    "build": {
+      "ran_at": "2026-12-12T08:51:50.438696Z",
+      "duration_s": 174.692401833,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
+    },
     "schema": {
       "ran_at": "2026-12-11T16:46:33.757308Z",
       "duration_s": 6.078122,
@@ -26,6 +33,13 @@
     "startup": {
       "ran_at": "2026-12-11T16:46:25.716447Z",
       "duration_s": 8.039055041,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
+    },
+    "test": {
+      "ran_at": "2026-12-12T08:54:45.132032Z",
+      "duration_s": 1267.416804625,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -3054,5 +3068,35 @@
       "notes": 1,
       "total": 26
     }
+  },
+  "build": {
+    "go_toolchain": "go1.23.0 darwin/arm64",
+    "clean_build_s": 93.08282075,
+    "warm_build_s": 22.934867708,
+    "stripped_build_s": 15.02210975,
+    "local_binary_bytes": 809461234,
+    "stripped_binary_bytes": 542644706,
+    "clean_cpu_s": 1248.601854,
+    "clean_max_rss_bytes": 8821538816,
+    "link_max_rss_bytes": 8819015680,
+    "gocache_bytes": 6566551813,
+    "tmp_peak_bytes": 7366144244,
+    "incremental_build_s": 27.018810667,
+    "incremental_compile_s": 6.3380167499999995,
+    "incremental_file": "internal/service/ec2/ebs_default_kms_key.go"
+  },
+  "test": {
+    "tool": "make test",
+    "duration_s": 1266.022821667,
+    "exit_code": 2,
+    "packages": 277,
+    "failures": 1,
+    "failed_packages": [
+      "github.com/hashicorp/terraform-provider-aws/internal/service/amplify"
+    ],
+    "cpu_s": 9753.477772,
+    "max_rss_bytes": 6781648896,
+    "gocache_bytes": 22299452673,
+    "tmp_peak_bytes": 29261733767
   }
 }

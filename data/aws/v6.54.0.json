@@ -9,6 +9,13 @@
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
     },
+    "build": {
+      "ran_at": "2026-12-14T11:57:37.368197Z",
+      "duration_s": 209.531684833,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
+    },
     "schema": {
       "ran_at": "2026-12-11T17:56:03.467542Z",
       "duration_s": 9.737300458,
@@ -26,6 +33,13 @@
     "startup": {
       "ran_at": "2026-12-11T17:55:54.272412Z",
       "duration_s": 9.193451167,
+      "host": "studiokat",
+      "cpu": "Apple M1 Ultra",
+      "os": "darwin/arm64"
+    },
+    "test": {
+      "ran_at": "2026-12-14T12:01:06.903012Z",
+      "duration_s": 1969.617014083,
       "host": "studiokat",
       "cpu": "Apple M1 Ultra",
       "os": "darwin/arm64"
@@ -3362,5 +3376,31 @@
       "notes": 2,
       "total": 47
     }
+  },
+  "build": {
+    "go_toolchain": "go1.26.4 darwin/arm64",
+    "clean_build_s": 130.893602209,
+    "warm_build_s": 24.488346667,
+    "stripped_build_s": 15.26846475,
+    "local_binary_bytes": 1219953890,
+    "stripped_binary_bytes": 800295202,
+    "clean_cpu_s": 1856.723307,
+    "clean_max_rss_bytes": 14715355136,
+    "link_max_rss_bytes": 14514749440,
+    "gocache_bytes": 9695005197,
+    "tmp_peak_bytes": 10904636845,
+    "incremental_build_s": 28.302369708,
+    "incremental_compile_s": 7.806456833,
+    "incremental_file": "internal/service/ec2/ebs_default_kms_key.go"
+  },
+  "test": {
+    "tool": "make test",
+    "duration_s": 1967.930605916,
+    "exit_code": 0,
+    "packages": 331,
+    "cpu_s": 11059.2749,
+    "max_rss_bytes": 10886447104,
+    "gocache_bytes": 232,
+    "tmp_peak_bytes": 80542598866
   }
 }
