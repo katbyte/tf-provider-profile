@@ -24,7 +24,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: inherit; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; padding: 16px 22px 10px; border-bottom: 1px solid var(--border); }
+/* the header and the chart controls stay on screen while the charts scroll under them; --hdr is the header's height, kept up to date by the page */
+header { position: sticky; top: 0; z-index: 9; background: var(--page); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; padding: 16px 22px 10px; border-bottom: 1px solid var(--border); }
 header h1 { font-size: 18px; margin: 0; font-weight: 650; }
 header h1 span { color: var(--muted); font-weight: 400; }
 header h1 select { font: inherit; font-weight: 650; background: transparent; color: var(--ink); border: 0; border-bottom: 1px dashed var(--axis); padding: 0 2px; cursor: pointer; }
@@ -36,11 +37,11 @@ header .layouts label.plain { display: inline-block; }
 #layoutbox[hidden] { display: none; }
 #layoutbox { position: fixed; top: 48px; right: 22px; z-index: 22; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.2); border-radius: 8px; padding: 10px; display: flex; gap: 6px; }
 #layoutbox input { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--axis); border-radius: 6px; background: var(--page); color: var(--ink); width: 220px; }
-.layout { display: grid; grid-template-columns: var(--side, 290px) 6px minmax(0, 1fr); min-height: calc(100vh - 56px); }
+.layout { display: grid; grid-template-columns: var(--side, 290px) 6px minmax(0, 1fr); min-height: calc(100vh - var(--hdr, 56px)); }
 .splitter { cursor: col-resize; background: transparent; border-left: 1px solid var(--border); }
 .splitter:hover, .splitter.on { background: var(--wash); }
 body.resizing { cursor: col-resize; user-select: none; }
-aside { min-width: 0; overflow-x: hidden; padding: 12px 14px 40px; overflow-y: auto; max-height: calc(100vh - 56px); position: sticky; top: 0; }
+aside { min-width: 0; overflow-x: hidden; padding: 12px 14px 40px; overflow-y: auto; max-height: calc(100vh - var(--hdr, 56px)); position: sticky; top: var(--hdr, 56px); }
 aside input[type=search] { width: 100%; padding: 6px 8px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; margin-bottom: 8px; }
 aside details { margin: 0; }
 aside details details { margin-left: 12px; }
@@ -67,6 +68,7 @@ aside .none { color: var(--muted); font-size: 12px; padding: 4px 20px; }
 aside .actions { display: flex; gap: 8px; margin-bottom: 4px; }
 aside .actions button { font-size: 12px; }
 main { padding: 12px 22px 60px; min-width: 0; }
+.bar { position: sticky; top: var(--hdr, 56px); z-index: 8; background: var(--page); display: flow-root; margin: -8px -22px 0; padding: 8px 22px 0; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; font-size: 13px; color: var(--ink-2); }
 .seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; background: var(--surface); color: var(--ink-2); padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
@@ -201,7 +203,7 @@ table.data tr:last-child td { border-bottom: 0; }
 .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 .stagefail { color: var(--down); font-size: 12px; }
 details summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
-@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .splitter { display: none; } aside { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--border); } .panels { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { header, .bar { position: static; } .layout { grid-template-columns: 1fr; } .splitter { display: none; } aside { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--border); } .panels { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -230,23 +232,25 @@ details summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
   </aside>
   <div class="splitter" id="splitter" title="drag to resize"></div>
   <main>
-    <div class="controls">
-      <span>view</span>
-      <span class="seg" data-key="view"><button data-v="panels">panels</button><button data-v="unit">one chart per unit</button><button data-v="twoaxes">two axes</button><button data-v="pct">% change</button><button data-v="delta">per-release change</button></span>
-      <span>grid</span>
-      <select id="cols"><option value="0">auto</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
-      <span>x</span>
-      <span class="seg" data-key="x"><button data-v="date">date</button><button data-v="release">release</button></span>
-      <span>range</span>
-      <select id="rangeA"></select><span>→</span><select id="rangeB"></select>
-      <span>y</span>
-      <span class="seg" data-key="zero"><button data-v="0">fit</button><button data-v="1">from zero</button></span>
-      <span>dots</span>
-      <span class="seg" data-key="dots"><button data-v="auto">auto</button><button data-v="1">on</button><button data-v="0">off</button></span>
-      <span class="seg" data-key="table"><button data-v="0">charts</button><button data-v="1">table</button></span>
+    <div class="bar">
+      <div class="controls">
+        <span>view</span>
+        <span class="seg" data-key="view"><button data-v="panels">panels</button><button data-v="unit">one chart per unit</button><button data-v="twoaxes">two axes</button><button data-v="pct">% change</button><button data-v="delta">per-release change</button></span>
+        <span>grid</span>
+        <select id="cols"><option value="0">auto</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
+        <span>x</span>
+        <span class="seg" data-key="x"><button data-v="date">date</button><button data-v="release">release</button></span>
+        <span>range</span>
+        <select id="rangeA"></select><span>→</span><select id="rangeB"></select>
+        <span>y</span>
+        <span class="seg" data-key="zero"><button data-v="0">fit</button><button data-v="1">from zero</button></span>
+        <span>dots</span>
+        <span class="seg" data-key="dots"><button data-v="auto">auto</button><button data-v="1">on</button><button data-v="0">off</button></span>
+        <span class="seg" data-key="table"><button data-v="0">charts</button><button data-v="1">table</button></span>
+      </div>
+      <div class="controls"><span>markers</span><span class="seg multi" id="markers"></span>
+        <span>tooltip</span><span class="seg" data-key="tip"><button data-v="current">current</button><button data-v="all">all</button></span></div>
     </div>
-    <div class="controls"><span>markers</span><span class="seg multi" id="markers"></span>
-      <span>tooltip</span><span class="seg" data-key="tip"><button data-v="current">current</button><button data-v="all">all</button></span></div>
     <div id="charts"></div>
     <div id="tableview"></div>
     <details style="margin-top:28px"><summary>Compare two releases · every metric side by side</summary>
@@ -1886,8 +1890,11 @@ function update() {
 // a metric or preset ticked in the tree lands at the top of the grid, which may be far from where the page is
 function revealFirstPanel() {
   const p = $('#charts .panel'); if (!p) return;
+
+  // the space the pinned header and controls cover, so the panel lands below them rather than under them
+  const bar = $('.bar'), top = getComputedStyle(bar).position === 'sticky' ? $('header').offsetHeight + bar.offsetHeight : 0;
   const r = p.getBoundingClientRect();
-  if (r.top < 0 || r.top > innerHeight - 120) window.scrollTo(window.scrollX, Math.max(0, window.scrollY + r.top - 12));
+  if (r.top < top || r.top > innerHeight - 120) window.scrollTo(window.scrollX, Math.max(0, window.scrollY + r.top - top - 12));
 }
 readHash();
 function renderSubtitle() {
@@ -2085,6 +2092,9 @@ addEventListener('hashchange', () => { readHash(); update(); });
     document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
   });
 }
+// the pinned controls and tree sit just below the header, whose height changes as it wraps
+new ResizeObserver(() => document.documentElement.style.setProperty('--hdr', $('header').offsetHeight + 'px')).observe($('header'));
+
 let resizeTimer;
 addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { renderCharts(); }, 150); });
 })();
