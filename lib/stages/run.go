@@ -214,7 +214,7 @@ func runCmd(ctx context.Context, dir string, env []string, name string, args ...
 var cpuModelOnce = sync.OnceValue(func() string {
 	switch runtime.GOOS {
 	case "darwin":
-		if out, err := exec.Command("sysctl", "-n", "machdep.cpu.brand_string").Output(); err == nil {
+		if out, err := exec.CommandContext(context.Background(), "sysctl", "-n", "machdep.cpu.brand_string").Output(); err == nil {
 			return strings.TrimSpace(string(out))
 		}
 	case "linux":

@@ -10,4 +10,4 @@ plugins:
     version: v0.6.0
   - module: "github.com/katbyte/deadcode-golangci"
     import: "github.com/katbyte/deadcode-golangci/plugin"
-    version: v0.1.0
+    version: v0.1.1
