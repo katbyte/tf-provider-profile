@@ -22,6 +22,7 @@ linters:
     - containedctx              # detects context.Context contained in a struct (should be passed as parameter)
     - contextcheck              # checks whether a function uses a non-inherited context
     - copyloopvar               # detects range loop variables that are overwritten in the loop body
+    - deadcode                  # katbyte's dead code linter (module plugin): functions and types nothing reaches
     - dogsled                   # checks assignments with too many blank identifiers (e.g. x, _, _, _ := f())
     - decorder                  # check declaration order and count of types, constants, variables and functions.
     - durationcheck             # check for common mistakes when working with time.Duration
@@ -97,6 +98,12 @@ linters:
         type: module
         settings:
           enable: [AZG] # general Go style rules only; AZR/AZD/AZS are azure-provider specific
+      deadcode:
+        type: module
+        settings:
+          test: true       # tests reach code too, and a package with no main starts from them
+          types: true      # a type nothing left mentions is dead too
+          generated: false # generated code is the generator's to change
     errcheck:
       check-type-assertions: true # unchecked x.(T) assertions panic on mismatch
       exclude-functions:
