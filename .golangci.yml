@@ -5,6 +5,8 @@ version: "2"
 
 run:
   timeout: 60m
+  # more than one checkout is linted at a time on one machine; without this a run fails while another is going
+  allow-parallel-runners: true
   modules-download-mode: vendor
 
 issues:
