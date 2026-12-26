@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/gookit/color v1.6.3
-	github.com/katbyte/go-kt v0.9.3
+	github.com/katbyte/go-kt v0.12.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 )
